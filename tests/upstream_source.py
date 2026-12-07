@@ -53,6 +53,10 @@ def publish(out):
     if github_output:
         with open(github_output, "a", encoding="utf-8") as file:
             file.write(f"commit={out['commit']}\nupstream_kind={out['kind']}\n")
+    github_env = os.environ.get("GITHUB_ENV")
+    if github_env:
+        with open(github_env, "a", encoding="utf-8") as file:
+            file.write(f"UPSTREAM_COMMIT={out['commit']}\n")
 
 
 def classify(tag):
