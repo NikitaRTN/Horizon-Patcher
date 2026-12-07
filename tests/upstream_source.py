@@ -67,12 +67,18 @@ def classify(tag):
 
 
 def _checked_age(value):
-    """The published time a mirror build follows, parsed strictly."""
+    """The published time a mirror build follows, parsed strictly.
+
+    Returns the time normalized to whole seconds in RFC 3339 `Z` form, so git's
+    `--before` and the merge's fixed dates agree with the page's `dateTime`.
+    """
     try:
-        datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
+        moment = datetime.datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError as exc:
         raise SourceError(f"--published is not an RFC 3339 time: {exc}") from None
-    return value
+    if moment.tzinfo is None:
+        raise SourceError("--published needs a UTC offset")
+    return moment.astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def resolve_tag(repo, tag):
@@ -86,7 +92,8 @@ def resolve_tag(repo, tag):
 
 
 def mirror_branches(repo):
-    listed = git(repo, "for-each-ref", "refs/remotes/origin/mirror/*", "--format=%(refname)")
+    listed = git(repo, "for-each-ref", "refs/remotes/origin/mirror/*",
+                 "--format=%(refname) %(committerdate:unix)")
     branches = [(int(m.group(1)), name) for name in listed.stdout.split()
                 if (m := MIRROR_BRANCH_RE.match(name))]
     if not branches:
@@ -94,13 +101,32 @@ def mirror_branches(repo):
     return sorted(branches)
 
 
+def mirror_tip_for(repo, published):
+    """The newest commit on any mirror/* branch committed no later than `published`.
+
+    The branch tips keep advancing after a mirror build (the nightly mirrors share the
+    branches), so the tip at build time is the newest commit of the line no later than the
+    release's published time.
+    """
+    best = None
+    for _, name in mirror_branches(repo):
+        found = git(repo, "rev-list", "-1", "--before", f"<{published}", name).stdout.strip()
+        if not found:
+            continue
+        moment = int(git(repo, "show", "-s", "--format=%ct", found).stdout)
+        if best is None or moment > best[0]:
+            best = (moment, found)
+    if best is None:
+        raise SourceError(f"mirror/* branches have no commit committed before {published}")
+    return best[1]
+
+
 def resolve_mirror(repo, tag, published, mirror_tip=None, main_tip=None):
     if not published:
         raise SourceError("--published is required to rebuild a mirror release's source")
     _checked_age(published)
     if mirror_tip is None:
-        newest = mirror_branches(repo)[-1][1]
-        mirror_tip = git(repo, "rev-parse", "--verify", f"{newest}^{{commit}}").stdout.strip()
+        mirror_tip = mirror_tip_for(repo, published)
     mirror_tip = git(repo, "rev-parse", "--verify", f"{mirror_tip}^{{commit}}").stdout.strip()
     if main_tip is None:
         rev = git(repo, "rev-list", "-1", "--before", f"<{published}", "origin/main").stdout.strip()
@@ -154,12 +180,16 @@ def main():
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
+    # An optional leading `resolve` keeps the CLI readable; it carries no meaning.
+    parser.add_argument("verb", nargs="?", help=argparse.SUPPRESS)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--published")
     parser.add_argument("--mirror-tip", dest="mirror_tip")
     parser.add_argument("--main-tip", dest="main_tip")
     args = parser.parse_args()
+    if args.verb not in (None, "resolve"):
+        parser.error(f"unknown command {args.verb!r}")
     try:
         publish(resolve(args.repo, args.tag, args.published, args.mirror_tip, args.main_tip))
     except SourceError as exc:
