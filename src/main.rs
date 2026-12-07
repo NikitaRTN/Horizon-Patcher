@@ -20,11 +20,24 @@ const ASSET_PREFIX: &str = "https://github.com/NikitaRTN/Horizon-Patcher/release
 // The release tag binds the supported launcher version to this payload.
 fn compatible_version(tag: &str) -> Option<&str> {
     let rest = tag.strip_prefix("patcher-")?;
-    let (version, revision) = rest.split_once('-')?;
+    // The version may itself carry `-mirror.N`, so the revision is the last `-` field.
+    let (version, revision) = rest.rsplit_once('-')?;
     if revision.len() != 8 || !revision.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    let parts: Vec<&str> = version.split('.').collect();
+    // Upstream releases official stopgap launchers as `X.Y.Z-mirror.N` while its main
+    // hosting is down; the patcher supports the same versions it patches.
+    let plain = match version.split_once('-') {
+        Some((plain, suffix)) => {
+            let build = suffix.strip_prefix("mirror.")?;
+            if build.is_empty() || !build.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            plain
+        }
+        None => version,
+    };
+    let parts: Vec<&str> = plain.split('.').collect();
     if parts.len() != 3
         || parts
             .iter()
@@ -35,7 +48,7 @@ fn compatible_version(tag: &str) -> Option<&str> {
     Some(version)
 }
 fn official_setup_url(version: &str) -> String {
-    format!("https://github.com/horizon-rust/horizon/releases/download/launcher%40{version}/horizon-launcher-setup.exe")
+    format!("https://dl.playhorizon.dev/launcher%40{version}/horizon-launcher-setup.exe")
 }
 
 fn hash_bytes(data: &[u8]) -> String {
@@ -664,7 +677,10 @@ mod tests {
     fn compatible_release_tag_and_official_setup_url() {
         let version = compatible_version("patcher-0.2.59-7cf218cd").unwrap();
         assert_eq!(version, "0.2.59");
-        assert_eq!(official_setup_url(version), "https://github.com/horizon-rust/horizon/releases/download/launcher%400.2.59/horizon-launcher-setup.exe");
+        assert_eq!(official_setup_url(version), "https://dl.playhorizon.dev/launcher%400.2.59/horizon-launcher-setup.exe");
+        let mirror = compatible_version("patcher-0.2.109-mirror.4-2f7b34dd").unwrap();
+        assert_eq!(mirror, "0.2.109-mirror.4");
+        assert_eq!(official_setup_url(mirror), "https://dl.playhorizon.dev/launcher%400.2.109-mirror.4/horizon-launcher-setup.exe");
         for tag in [
             "",
             "patcher-0.2.59",
@@ -673,6 +689,9 @@ mod tests {
             "patcher-0.2.59/evil-12345678",
             "patcher-0.2.59-12345678-extra",
             "patcher-0..59-12345678",
+            "patcher-0.2.109-mirror-12345678",
+            "patcher-0.2.109-mirror.x-12345678",
+            "patcher-0.2.109-nightly.1-12345678",
         ] {
             assert_eq!(compatible_version(tag), None, "{tag}");
         }

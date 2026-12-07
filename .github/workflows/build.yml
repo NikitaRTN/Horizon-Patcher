@@ -36,16 +36,17 @@ jobs:
         id: prepare
         shell: pwsh
         run: |
+          # Upstream moved to GitLab and serves releases from dl.playhorizon.dev; the
+          # discovery helper reads the mirror's releases.json and its releases page
+          # (the only place the stopgap launcher@X.Y.Z-mirror.N builds are listed) and
+          # fails closed when it cannot state which release is newest.
           $ErrorActionPreference = 'Stop'
-          $releases = gh release list --repo horizon-rust/horizon --limit 100 --json tagName,isDraft,isPrerelease | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to list upstream releases' }
-          $selected = $releases | Where-Object { -not $_.isDraft -and -not $_.isPrerelease -and $_.tagName -match '^launcher@[0-9]+\.[0-9]+\.[0-9]+$' } | Select-Object -First 1
-          if (-not $selected) { throw 'No official launcher release found' }
-          $tag = $selected.tagName
-          $version = $tag.Substring('launcher@'.Length)
+          python tests/discover_release.py
+          if ($LASTEXITCODE -ne 0) { throw 'Upstream release discovery failed' }
+          $version = $env:UPSTREAM_LAUNCHER_VERSION
+          if (-not $version) { throw 'Discovery produced no launcher version' }
           $buildTag = 'patcher-' + $version + '-' + $env:GITHUB_SHA.Substring(0,8)
-          "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
-          "HORIZON_LAUNCHER_TAG=$tag" >> $env:GITHUB_ENV
+          "HORIZON_LAUNCHER_TAG=$env:UPSTREAM_TAG" >> $env:GITHUB_ENV
           "HORIZON_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
           "PATCHER_BUILD_TAG=$buildTag" >> $env:GITHUB_ENV
           "release_tag=$buildTag" >> $env:GITHUB_OUTPUT
@@ -66,22 +67,33 @@ jobs:
           "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
           "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
           "CARGO_INCREMENTAL=0" >> $env:GITHUB_ENV
-      - name: Fetch source and official assets
+      - name: Resolve the release's source and download its assets
+        id: source
         if: steps.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
-          git -c core.autocrlf=false clone --depth 1 --branch $env:UPSTREAM_TAG https://github.com/horizon-rust/horizon.git upstream
+          # A mirror release has no upstream tag: the helper rebuilds the merge of the
+          # mirror source stack into main at the release's publish time, failing closed
+          # on conflicts. A tagged release resolves to its own tag.
+          git -c core.autocrlf=false clone https://gitlab.com/horizon-rust/horizon.git upstream
           if ($LASTEXITCODE -ne 0) { throw 'Official source download failed' }
-          "UPSTREAM_COMMIT=$(git -C upstream rev-parse HEAD)" >> $env:GITHUB_ENV
+          python tests/upstream_source.py resolve --repo upstream --tag $env:UPSTREAM_TAG --published $env:UPSTREAM_PUBLISHED
+          if ($LASTEXITCODE -ne 0) { throw 'Official source resolution failed' }
+          git -C upstream checkout --force --detach $env:UPSTREAM_COMMIT
+          if ($LASTEXITCODE -ne 0) { throw 'Official source checkout failed' }
           New-Item -ItemType Directory release-assets | Out-Null
-          gh release download $env:UPSTREAM_TAG --repo horizon-rust/horizon --dir release-assets
-          if ($LASTEXITCODE -ne 0) { throw 'Official release asset download failed' }
+          $quoted = [uri]::EscapeDataString($env:UPSTREAM_TAG)
+          foreach ($file in @('SHA256SUMS', 'SHA256SUMS.sig', 'horizon-launcher-setup.exe', 'horizon-launcher-windows-x64.zip')) {
+            Invoke-WebRequest -Uri "https://dl.playhorizon.dev/$quoted/$file" -OutFile "release-assets/$file" -UserAgent 'horizon-patcher-release-bot'
+          }
       - name: Verify upstream signature and archive hashes
         if: steps.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
-          $dir = (Resolve-Path release-assets).Path
-          cargo run --release --locked --manifest-path upstream/Cargo.toml -p horizon-release-sign -- verify --tag $env:UPSTREAM_TAG $dir
+          # verify_release_sig.py applies the launcher's own trust rules: release keys
+          # always, mirror keys only for a -mirror.N release. It also checks every
+          # downloaded asset against the signed SHA256SUMS.
+          python tests/verify_release_sig.py --tag $env:UPSTREAM_TAG --sums release-assets/SHA256SUMS --sig release-assets/SHA256SUMS.sig --repo upstream --check release-assets
           if ($LASTEXITCODE -ne 0) { throw 'Upstream signature or checksum verification failed' }
           Expand-Archive release-assets/horizon-launcher-windows-x64.zip -DestinationPath official
           $sha = (Get-FileHash official/horizon-launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
