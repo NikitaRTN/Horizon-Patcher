@@ -41,12 +41,23 @@ jobs:
           # (the only place the stopgap launcher@X.Y.Z-mirror.N builds are listed) and
           # fails closed when it cannot state which release is newest.
           $ErrorActionPreference = 'Stop'
-          python tests/discover_release.py
+          # GITHUB_ENV values are visible to later steps, not later commands in this
+          # step. Capture the discovery JSON here, then export its fields for next steps.
+          $decisionJson = python tests/discover_release.py
           if ($LASTEXITCODE -ne 0) { throw 'Upstream release discovery failed' }
-          $version = $env:UPSTREAM_LAUNCHER_VERSION
-          if (-not $version) { throw 'Discovery produced no launcher version' }
+          $decision = $decisionJson | ConvertFrom-Json
+          $tag = [string]$decision.tag
+          $version = [string]$decision.version
+          # PowerShell's ConvertFrom-Json may coerce ISO timestamps to localized
+          # DateTime strings. Extract the original RFC 3339 text for the resolver.
+          if ($decisionJson -notmatch '"published"\s*:\s*"([^"]+)"') { throw 'Discovery produced no publish time' }
+          $published = $Matches[1]
+          if (-not $tag -or -not $version) { throw 'Discovery produced incomplete release metadata' }
           $buildTag = 'patcher-' + $version + '-' + $env:GITHUB_SHA.Substring(0,8)
-          "HORIZON_LAUNCHER_TAG=$env:UPSTREAM_TAG" >> $env:GITHUB_ENV
+          "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
+          "UPSTREAM_PUBLISHED=$published" >> $env:GITHUB_ENV
+          "UPSTREAM_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
+          "HORIZON_LAUNCHER_TAG=$tag" >> $env:GITHUB_ENV
           "HORIZON_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
           "PATCHER_BUILD_TAG=$buildTag" >> $env:GITHUB_ENV
           "release_tag=$buildTag" >> $env:GITHUB_OUTPUT
