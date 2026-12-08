@@ -157,11 +157,17 @@ def trusted_keys(repo, tag):
     return keys
 
 
-def check_sums(sums_path, directory):
-    """Every checksum in `SHA256SUMS` must match the downloaded file."""
+def check_sums(sums_path, directory, required_names=None):
+    """Verify selected downloaded assets against the complete signed manifest.
+
+    When required_names is omitted, retain the strict legacy behavior and check
+    every manifest row. Release workflows should pass the exact assets they use:
+    mirrors sign assets for several platforms, but a Windows job need not download
+    unrelated platform archives just to validate its own artifacts.
+    """
     sums_path = Path(sums_path)
     directory = Path(directory)
-    checked = 0
+    entries = {}
     for line in sums_path.read_text(encoding="utf-8", errors="strict").splitlines():
         if not line.strip():
             continue
@@ -169,15 +175,30 @@ def check_sums(sums_path, directory):
         if len(parts) != 2 or not re.fullmatch(r"[0-9a-f]{64}", parts[0]):
             raise VerificationError(f"SHA256SUMS has a malformed line: {line[:60]!r}")
         expected, name = parts[0], parts[1].strip()
+        if not name:
+            raise VerificationError(f"SHA256SUMS has an empty filename: {line[:60]!r}")
+        if name in entries:
+            raise VerificationError(f"SHA256SUMS lists {name} more than once")
+        entries[name] = expected
+    if not entries:
+        raise VerificationError("SHA256SUMS lists nothing to check")
+
+    names = list(entries) if required_names is None else list(required_names)
+    if not names:
+        raise VerificationError("No required assets were specified for checksum verification")
+    if len(set(names)) != len(names):
+        raise VerificationError("The required asset list contains duplicates")
+    checked = 0
+    for name in names:
+        if name not in entries:
+            raise VerificationError(f"SHA256SUMS does not list required asset {name}")
         path = directory / name
         if not path.is_file():
-            raise VerificationError(f"SHA256SUMS lists {name}, which was not downloaded")
+            raise VerificationError(f"Required asset {name} was not downloaded")
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
-        if digest.lower() != expected:
+        if digest != entries[name]:
             raise VerificationError(f"{name} does not match its SHA256SUMS line")
         checked += 1
-    if checked == 0:
-        raise VerificationError("SHA256SUMS lists nothing to check")
     return checked
 
 
@@ -195,7 +216,7 @@ def _read_signature(path):
     return decoded
 
 
-def verify(tag, sums_path, sig_path, repo, check_dir=None):
+def verify(tag, sums_path, sig_path, repo, check_dir=None, required_names=None):
     sums = Path(sums_path).read_bytes()
     signature = _read_signature(sig_path)
     keys = trusted_keys(repo, tag)
@@ -204,7 +225,7 @@ def verify(tag, sums_path, sig_path, repo, check_dir=None):
         raise VerificationError(
             f"No trusted key ({len(keys)} known) signed {tag}'s checksum list"
         )
-    checked = check_sums(sums_path, check_dir) if check_dir else 0
+    checked = check_sums(sums_path, check_dir, required_names) if check_dir else 0
     return len(keys), checked
 
 
@@ -215,9 +236,12 @@ def main():
     parser.add_argument("--sig", required=True)
     parser.add_argument("--repo", required=True)
     parser.add_argument("--check")
+    parser.add_argument("--require", action="append", default=[],
+                        help="asset filename that must be checksum-verified (repeatable)")
     args = parser.parse_args()
     try:
-        keys, checked = verify(args.tag, args.sums, args.sig, args.repo, args.check)
+        keys, checked = verify(args.tag, args.sums, args.sig, args.repo,
+                               args.check, args.require if args.check else None)
     except VerificationError as exc:
         print(f"verify_release_sig: {exc}", file=sys.stderr)
         return 1

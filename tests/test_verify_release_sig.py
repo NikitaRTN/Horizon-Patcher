@@ -101,6 +101,23 @@ class VerifyReleaseSigTests(unittest.TestCase):
             with self.assertRaises(vrs.VerificationError):
                 vrs.check_sums(sums, tmp)
 
+    def test_required_checksums_allow_signed_other_platform_assets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sums = os.path.join(tmp, "SHA256SUMS")
+            open(os.path.join(tmp, "windows.zip"), "wb").write(b"windows")
+            open(sums, "w", encoding="utf-8").write(
+                hashlib.sha256(b"windows").hexdigest() + "  windows.zip\n" +
+                hashlib.sha256(b"linux").hexdigest() + "  linux.tar.gz\n")
+            self.assertEqual(vrs.check_sums(sums, tmp, ["windows.zip"]), 1)
+            with self.assertRaisesRegex(vrs.VerificationError, "does not list required"):
+                vrs.check_sums(sums, tmp, ["macos.zip"])
+            with self.assertRaisesRegex(vrs.VerificationError, "not downloaded"):
+                vrs.check_sums(sums, tmp, ["linux.tar.gz"])
+            with self.assertRaisesRegex(vrs.VerificationError, "more than once"):
+                open(sums, "a", encoding="utf-8").write(
+                    hashlib.sha256(b"windows").hexdigest() + "  windows.zip\n")
+                vrs.check_sums(sums, tmp, ["windows.zip"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -150,9 +150,10 @@ jobs:
         shell: pwsh
         run: |
           # verify_release_sig.py applies the launcher's own trust rules: release keys
-          # always, mirror keys only for a -mirror.N release. It also checks every
-          # downloaded asset against the signed SHA256SUMS.
-          python tests/verify_release_sig.py --tag $env:UPSTREAM_TAG --sums release-assets/SHA256SUMS --sig release-assets/SHA256SUMS.sig --repo upstream --check release-assets
+          # always, mirror keys only for a -mirror.N release. Verify each Windows
+          # artifact used by this job against the signed checksum manifest; other
+          # platforms' entries remain covered by the verified signature itself.
+          python tests/verify_release_sig.py --tag $env:UPSTREAM_TAG --sums release-assets/SHA256SUMS --sig release-assets/SHA256SUMS.sig --repo upstream --check release-assets --require horizon-launcher-setup.exe --require horizon-launcher-windows-x64.zip
           if ($LASTEXITCODE -ne 0) { throw 'Upstream signature or checksum verification failed' }
           Expand-Archive release-assets/horizon-launcher-windows-x64.zip -DestinationPath official
           $sha = (Get-FileHash official/horizon-launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
