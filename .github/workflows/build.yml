@@ -42,9 +42,13 @@ jobs:
           # silently substituted in a patch PR. Main/scheduled builds discover latest.
           $ErrorActionPreference = 'Stop'
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
-            $pinned = Get-Content patches/privacy.release -Raw | ConvertFrom-Json
+            $pinnedJson = Get-Content patches/privacy.release -Raw
+            $pinned = $pinnedJson | ConvertFrom-Json
             $tag = [string]$pinned.tag
-            $published = [string]$pinned.published
+            # PowerShell converts ISO-looking JSON strings into localized DateTime
+            # values; retain the original RFC 3339 text just like latest discovery.
+            if ($pinnedJson -notmatch '"published"\s*:\s*"([^"]+)"') { throw 'Pinned patch release has no publish time' }
+            $published = $Matches[1]
             $base = (Get-Content patches/privacy.base -Raw).Trim()
             if (-not $tag -or -not $published -or -not $base -or [string]$pinned.base -ne $base) { throw 'Pinned patch release metadata is incomplete or does not match privacy.base' }
             if ($tag -notmatch '^launcher@[0-9]+\.[0-9]+\.[0-9]+-mirror\.[0-9]+$') { throw 'Pinned PR release is not a mirror release tag' }
@@ -107,13 +111,16 @@ jobs:
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
             $resolverArgs += @('--expected-base', (Get-Content patches/privacy.base -Raw).Trim())
           }
-          python @resolverArgs
+          $sourceJson = python @resolverArgs
           if ($LASTEXITCODE -ne 0) { throw 'Official source resolution failed' }
+          $source = $sourceJson | ConvertFrom-Json
+          $upstreamCommit = [string]$source.commit
+          if (-not $upstreamCommit) { throw 'Source resolution produced no commit' }
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
             $expectedBase = (Get-Content patches/privacy.base -Raw).Trim()
-            if ($env:UPSTREAM_COMMIT -ne $expectedBase) { throw "Resolved PR source $env:UPSTREAM_COMMIT differs from pinned patch base $expectedBase" }
+            if ($upstreamCommit -ne $expectedBase) { throw "Resolved PR source $upstreamCommit differs from pinned patch base $expectedBase" }
           }
-          git -C upstream checkout --force --detach $env:UPSTREAM_COMMIT
+          git -C upstream checkout --force --detach $upstreamCommit
           if ($LASTEXITCODE -ne 0) { throw 'Official source checkout failed' }
           New-Item -ItemType Directory release-assets | Out-Null
           $quoted = [uri]::EscapeDataString($env:UPSTREAM_TAG)
