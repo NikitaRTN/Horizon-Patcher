@@ -17327,10 +17327,13 @@ diff --git a/launcher/src/instances/tests.rs b/launcher/src/instances/tests.rs
 index 8d70224482..80c424a4db 100644
 --- a/launcher/src/instances/tests.rs
 +++ b/launcher/src/instances/tests.rs
-@@ -123,6 +123,30 @@ fn build_choices_start_balanced_and_are_remembered_per_instance() {
+@@ -123,6 +123,33 @@ fn build_choices_start_balanced_and_are_remembered_per_instance() {
          Profile::Optimized
      );
      fs::remove_dir_all(root).unwrap();
++}
++
++#[test]
 +fn a_new_player_name_replaces_the_kept_one_everywhere() {
 +    let root = scratch("newname");
 +    let (home, data) = (root.join("horizon"), root.join("launcher"));
