@@ -87,6 +87,40 @@ class UpstreamSourceTests(unittest.TestCase):
         self.assertEqual(out["kind"], "tag")
         self.assertEqual(out["commit"], self.main_tip)
 
+    def test_pinned_mirror_source_uses_exact_patch_base_without_remerging(self):
+        out = resolve(self.repo, "launcher@0.2.109-mirror.4", self.published,
+                       expected_base=self.base)
+        self.assertEqual(out["kind"], "mirror-pinned")
+        self.assertEqual(out["commit"], self.base)
+        self.assertIsNone(out["mirror_tip"])
+        self.assertIsNone(out["main_tip"])
+
+    def test_pinned_mirror_source_rejects_unknown_or_invalid_base(self):
+        with self.assertRaises(SourceError):
+            resolve(self.repo, "launcher@0.2.109-mirror.4", self.published,
+                    expected_base="f" * 40)
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "rm", "-q", "launcher/release-mirror/mirror-launcher-keys.txt")
+        env = {"GIT_AUTHOR_DATE": "2026-12-06T09:00:00+00:00", "GIT_COMMITTER_DATE": "2026-12-06T09:00:00+00:00",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        run = subprocess.run(["git", "-C", str(self.repo), "commit", "-q", "-m", "remove mirror key"],
+                             capture_output=True, text=True, env=dict(os.environ, **env))
+        assert run.returncode == 0, run.stderr
+        without_keys = git(self.repo, "rev-parse", "HEAD")
+        with self.assertRaises(SourceError):
+            resolve(self.repo, "launcher@0.2.109-mirror.4", self.published,
+                    expected_base=without_keys)
+        late = commit(self.repo, "main", "after published", "2026-12-06T15:00:00+00:00")
+        with self.assertRaises(SourceError):
+            resolve(self.repo, "launcher@0.2.109-mirror.4", self.published,
+                    expected_base=late)
+
+    def test_pinned_tag_source_must_match_patch_base(self):
+        git(self.repo, "tag", "launcher@0.2.108", self.main_tip)
+        with self.assertRaises(SourceError):
+            resolve(self.repo, "launcher@0.2.108", expected_base=self.base)
+
     def test_mirror_release_is_the_merged_source(self):
         out = resolve(self.repo, "launcher@0.2.109-mirror.1", self.published)
         self.assertEqual(out["kind"], "mirror")

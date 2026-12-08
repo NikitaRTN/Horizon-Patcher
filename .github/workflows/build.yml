@@ -36,23 +36,38 @@ jobs:
         id: prepare
         shell: pwsh
         run: |
-          # Upstream moved to GitLab and serves releases from dl.playhorizon.dev; the
-          # discovery helper reads the mirror's releases.json and its releases page
-          # (the only place the stopgap launcher@X.Y.Z-mirror.N builds are listed) and
-          # fails closed when it cannot state which release is newest.
+          # Upstream moved to GitLab and serves releases from dl.playhorizon.dev.
+          # PR validation is pinned to the exact release/source the privacy patch was
+          # rebased against; this prevents a new, unrebased upstream release from being
+          # silently substituted in a patch PR. Main/scheduled builds discover latest.
           $ErrorActionPreference = 'Stop'
-          # GITHUB_ENV values are visible to later steps, not later commands in this
-          # step. Capture the discovery JSON here, then export its fields for next steps.
-          $decisionJson = python tests/discover_release.py
-          if ($LASTEXITCODE -ne 0) { throw 'Upstream release discovery failed' }
-          $decision = $decisionJson | ConvertFrom-Json
-          $tag = [string]$decision.tag
-          $version = [string]$decision.version
-          # PowerShell's ConvertFrom-Json may coerce ISO timestamps to localized
-          # DateTime strings. Extract the original RFC 3339 text for the resolver.
-          if ($decisionJson -notmatch '"published"\s*:\s*"([^"]+)"') { throw 'Discovery produced no publish time' }
-          $published = $Matches[1]
-          if (-not $tag -or -not $version) { throw 'Discovery produced incomplete release metadata' }
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $pinned = Get-Content patches/privacy.release -Raw | ConvertFrom-Json
+            $tag = [string]$pinned.tag
+            $published = [string]$pinned.published
+            $base = (Get-Content patches/privacy.base -Raw).Trim()
+            if (-not $tag -or -not $published -or -not $base -or [string]$pinned.base -ne $base) { throw 'Pinned patch release metadata is incomplete or does not match privacy.base' }
+            if ($tag -notmatch '^launcher@[0-9]+\.[0-9]+\.[0-9]+-mirror\.[0-9]+$') { throw 'Pinned PR release is not a mirror release tag' }
+            $version = $tag.Substring('launcher@'.Length)
+            "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
+            "UPSTREAM_PUBLISHED=$published" >> $env:GITHUB_ENV
+            "UPSTREAM_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
+          } else {
+            # GITHUB_ENV values are only visible to later steps. Capture the helper's
+            # JSON stdout for this step, then export raw fields for subsequent steps.
+            $decisionJson = python tests/discover_release.py
+            if ($LASTEXITCODE -ne 0) { throw 'Upstream release discovery failed' }
+            $decision = $decisionJson | ConvertFrom-Json
+            $tag = [string]$decision.tag
+            $version = [string]$decision.version
+            # ConvertFrom-Json can coerce ISO timestamps to localized DateTime strings.
+            if ($decisionJson -notmatch '"published"\s*:\s*"([^"]+)"') { throw 'Discovery produced no publish time' }
+            $published = $Matches[1]
+            if (-not $tag -or -not $version) { throw 'Discovery produced incomplete release metadata' }
+            "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
+            "UPSTREAM_PUBLISHED=$published" >> $env:GITHUB_ENV
+            "UPSTREAM_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
+          }
           $buildTag = 'patcher-' + $version + '-' + $env:GITHUB_SHA.Substring(0,8)
           "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
           "UPSTREAM_PUBLISHED=$published" >> $env:GITHUB_ENV
@@ -88,8 +103,16 @@ jobs:
           # on conflicts. A tagged release resolves to its own tag.
           git -c core.autocrlf=false clone https://gitlab.com/horizon-rust/horizon.git upstream
           if ($LASTEXITCODE -ne 0) { throw 'Official source download failed' }
-          python tests/upstream_source.py resolve --repo upstream --tag $env:UPSTREAM_TAG --published $env:UPSTREAM_PUBLISHED
+          $resolverArgs = @('tests/upstream_source.py', 'resolve', '--repo', 'upstream', '--tag', $env:UPSTREAM_TAG, '--published', $env:UPSTREAM_PUBLISHED)
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $resolverArgs += @('--expected-base', (Get-Content patches/privacy.base -Raw).Trim())
+          }
+          python @resolverArgs
           if ($LASTEXITCODE -ne 0) { throw 'Official source resolution failed' }
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            $expectedBase = (Get-Content patches/privacy.base -Raw).Trim()
+            if ($env:UPSTREAM_COMMIT -ne $expectedBase) { throw "Resolved PR source $env:UPSTREAM_COMMIT differs from pinned patch base $expectedBase" }
+          }
           git -C upstream checkout --force --detach $env:UPSTREAM_COMMIT
           if ($LASTEXITCODE -ne 0) { throw 'Official source checkout failed' }
           New-Item -ItemType Directory release-assets | Out-Null
@@ -146,7 +169,7 @@ jobs:
           $sha = [Security.Cryptography.SHA256]::Create()
           $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
           "hash=$key" >> $env:GITHUB_OUTPUT
-          "cache_key=launcher-v2-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/prune_translations.py') }}-$key" >> $env:GITHUB_OUTPUT
+          "cache_key=launcher-v2-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'patches/privacy.release', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/prune_translations.py', 'tests/discover_release.py', 'tests/upstream_source.py', 'tests/verify_release_sig.py') }}-$key" >> $env:GITHUB_OUTPUT
       - name: Test verified PR artifact rules
         if: steps.prepare.outputs.publish == 'true'
         shell: pwsh
