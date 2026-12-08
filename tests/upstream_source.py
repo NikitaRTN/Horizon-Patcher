@@ -140,26 +140,27 @@ def resolve_mirror(repo, tag, published, mirror_tip=None, main_tip=None):
     main_tip = git(repo, "rev-parse", "--verify", f"{main_tip}^{{commit}}").stdout.strip()
 
     date_env = {"GIT_AUTHOR_DATE": published, "GIT_COMMITTER_DATE": published}
-    if git(repo, "checkout", "--quiet", "--detach", mirror_tip, check=False).returncode != 0:
-        git(repo, "fetch", "--force", "origin", f"{mirror_tip}:refs/temp/mirror-tip")
-        git(repo, "checkout", "--quiet", "--detach", "refs/temp/mirror-tip")
-    merge = git(repo, "merge", "--no-ff", "--no-commit", main_tip, check=False)
-    conflicts = git(repo, "diff", "--name-only", "--diff-filter=U").stdout
-    if merge.returncode != 0 or conflicts.strip():
-        git(repo, "merge", "--abort", check=False)
-        git(repo, "checkout", "--quiet", "--force", "--detach", "HEAD@{1}", check=False)
+    # Use merge-tree rather than a worktree merge: it is deterministic across
+    # platforms and does not depend on checkout filters or index state.
+    merge = git(repo, "merge-tree", "--write-tree", "--messages", mirror_tip, main_tip,
+                check=False)
+    if merge.returncode != 0:
+        detail = merge.stdout.strip().replace("\n", ", ")[:300]
         raise SourceError(
             "The mirror source stack no longer merges into main without conflicts: "
-            "manual review required"
+            f"{detail or 'merge-tree failed'}; manual review required"
         )
-    git(repo,
+    tree = merge.stdout.splitlines()[0].strip()
+    commit = git(
+        repo,
         "-c", f"user.name={BOT_NAME}",
         "-c", f"user.email={BOT_EMAIL}",
-        "-c", "commit.gpgsign=false",
-        "commit", "--quiet", "--no-verify",
+        "commit-tree", tree,
+        "-p", mirror_tip,
+        "-p", main_tip,
         "-m", f"Merge the mirror source stack into main for {tag}",
-        env_extra=date_env)
-    commit = git(repo, "rev-parse", "HEAD").stdout.strip()
+        env_extra=date_env,
+    ).stdout.strip()
     for required in ("crates/horizon-release-sign/release-keys.txt",
                      "launcher/release-mirror/mirror-launcher-keys.txt"):
         if git(repo, "cat-file", "-e", f"{commit}:{required}", check=False).returncode != 0:
