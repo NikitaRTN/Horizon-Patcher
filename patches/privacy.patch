@@ -17888,10 +17888,12 @@ diff --git a/launcher/src/other_launchers/tests.rs b/launcher/src/other_launcher
 index d696012530..57839e5e25 100644
 --- a/launcher/src/other_launchers/tests.rs
 +++ b/launcher/src/other_launchers/tests.rs
-@@ -543,4 +543,25 @@ fn copying_an_instance_leaves_its_links_behind() {
+@@ -543,4 +543,27 @@ fn copying_an_instance_leaves_its_links_behind() {
          assert!(to.join(gone).symlink_metadata().is_err(), "{gone}");
      }
      let _ = fs::remove_dir_all(&root);
++}
++
 +#[test]
 +fn elyprism_windows_instances_are_discovered() {
 +    let root = scratch("elyprism-windows");
