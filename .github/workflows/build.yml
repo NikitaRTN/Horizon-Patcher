@@ -50,9 +50,16 @@ jobs:
             if ($pinnedJson -notmatch '"published"\s*:\s*"([^"]+)"') { throw 'Pinned patch release has no publish time' }
             $published = $Matches[1]
             $base = (Get-Content patches/privacy.base -Raw).Trim()
-            if (-not $tag -or -not $published -or -not $base -or [string]$pinned.base -ne $base) { throw 'Pinned patch release metadata is incomplete or does not match privacy.base' }
+            $mirrorTip = [string]$pinned.mirror_tip
+            $mainTip = [string]$pinned.main_tip
+            if (-not $tag -or -not $published -or -not $base -or [string]$pinned.base -ne $base -or
+                $mirrorTip -notmatch '^[0-9a-f]{40}$' -or $mainTip -notmatch '^[0-9a-f]{40}$') {
+              throw 'Pinned patch release metadata is incomplete or does not match privacy.base'
+            }
             if ($tag -notmatch '^launcher@[0-9]+\.[0-9]+\.[0-9]+-mirror\.[0-9]+$') { throw 'Pinned PR release is not a mirror release tag' }
             $version = $tag.Substring('launcher@'.Length)
+            "UPSTREAM_MIRROR_TIP=$mirrorTip" >> $env:GITHUB_ENV
+            "UPSTREAM_MAIN_TIP=$mainTip" >> $env:GITHUB_ENV
             "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
             "UPSTREAM_PUBLISHED=$published" >> $env:GITHUB_ENV
             "UPSTREAM_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
@@ -107,9 +114,20 @@ jobs:
           # on conflicts. A tagged release resolves to its own tag.
           git -c core.autocrlf=false clone https://gitlab.com/horizon-rust/horizon.git upstream
           if ($LASTEXITCODE -ne 0) { throw 'Official source download failed' }
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            # The synthetic release merge is not stored upstream. Fetch its pinned
+            # mirror parent by SHA so the resolver can recreate the exact merge.
+            $mirrorTip = (Get-Content patches/privacy.release -Raw | ConvertFrom-Json).mirror_tip
+            git -C upstream fetch --force origin "${mirrorTip}:refs/temp/pinned-mirror"
+            if ($LASTEXITCODE -ne 0) { throw 'Pinned mirror source download failed' }
+          }
           $resolverArgs = @('tests/upstream_source.py', 'resolve', '--repo', 'upstream', '--tag', $env:UPSTREAM_TAG, '--published', $env:UPSTREAM_PUBLISHED)
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
-            $resolverArgs += @('--expected-base', (Get-Content patches/privacy.base -Raw).Trim())
+            $resolverArgs += @(
+              '--mirror-tip', $env:UPSTREAM_MIRROR_TIP,
+              '--main-tip', $env:UPSTREAM_MAIN_TIP,
+              '--expected-base', (Get-Content patches/privacy.base -Raw).Trim()
+            )
           }
           $sourceJson = python @resolverArgs
           if ($LASTEXITCODE -ne 0) { throw 'Official source resolution failed' }

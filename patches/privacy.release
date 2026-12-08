@@ -1,5 +1,7 @@
 {
   "base": "2209b2dd4c4ddfd2bd9512620c7a13af827bf4ec",
   "tag": "launcher@0.2.109-mirror.4",
-  "published": "2026-12-06T12:00:36.000Z"
+  "published": "2026-12-06T12:00:36.000Z",
+  "mirror_tip": "9561c098099be60895b2ac8578c153b994e6c13a",
+  "main_tip": "f59444bed1d286042a5309880b15fe347a4eed9b"
 }

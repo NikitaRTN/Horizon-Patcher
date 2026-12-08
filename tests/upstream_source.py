@@ -125,29 +125,10 @@ def mirror_tip_for(repo, published):
     return best[1]
 
 
-def resolve_mirror(repo, tag, published, mirror_tip=None, main_tip=None, expected_base=None):
+def resolve_mirror(repo, tag, published, mirror_tip=None, main_tip=None):
     if not published:
         raise SourceError("--published is required to rebuild a mirror release's source")
-    checked_published = _checked_age(published)
-    if expected_base:
-        # Pull requests validate the exact upstream tree against which their patch
-        # was rebased. Do not substitute a later release whose source has not been
-        # reviewed with this patch. Still validate the pinned commit and its keys.
-        expected_base = git(repo, "rev-parse", "--verify", f"{expected_base}^{{commit}}").stdout.strip()
-        if not _tree_has_release_keys(repo, expected_base):
-            raise SourceError("The pinned source base is missing required upstream release keys")
-        published_epoch = int(datetime.datetime.fromisoformat(
-            checked_published.replace("Z", "+00:00")).timestamp())
-        commit_epoch = int(git(repo, "show", "-s", "--format=%ct", expected_base).stdout)
-        if commit_epoch > published_epoch:
-            raise SourceError("The pinned source base postdates the mirror release")
-        return {
-            "tag": tag,
-            "kind": "mirror-pinned",
-            "commit": expected_base,
-            "mirror_tip": None,
-            "main_tip": None,
-        }
+    _checked_age(published)
     if mirror_tip is None:
         mirror_tip = mirror_tip_for(repo, published)
     mirror_tip = git(repo, "rev-parse", "--verify", f"{mirror_tip}^{{commit}}").stdout.strip()
@@ -204,10 +185,13 @@ def resolve(repo, tag, published=None, mirror_tip=None, main_tip=None, expected_
     kind = classify(tag)
     if kind == "tag":
         result = resolve_tag(repo, tag)
-        if expected_base and result["commit"] != git(repo, "rev-parse", "--verify", f"{expected_base}^{{commit}}").stdout.strip():
-            raise SourceError("The pinned patch base differs from the upstream release tag")
-        return result
-    return resolve_mirror(repo, tag, published, mirror_tip, main_tip, expected_base)
+    else:
+        result = resolve_mirror(repo, tag, published, mirror_tip, main_tip)
+    if expected_base and result["commit"] != expected_base:
+        raise SourceError(
+            f"Resolved source {result['commit']} differs from pinned patch base {expected_base}"
+        )
+    return result
 
 
 def main():
