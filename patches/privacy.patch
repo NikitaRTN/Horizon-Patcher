@@ -786,10 +786,10 @@ index bf0699aafcac39426bd67034100213aa3a526a24..e368f7b06780cb3133f7c7251b6dd5e9
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 έως 16 γράμματα, αριθμοί ή κάτω παύλες. Μπορείτε επίσης να αλλάξετε όνομα από την επάνω γραμμή. Οι διαδικτυακοί διακομιστές δεν δέχονται ονόματα εκτός σύνδεσης."
  }
 diff --git a/launcher/lang/en.json b/launcher/lang/en.json
-index 3485739f9b0a76e313d1f9d321b6554b0797045e..db03dc5576eb5226e3040045c4a652387d05022e 100644
+index 23987e17e971866bd9db22ce136cdfb9fd3c0ca8..33d9fcb92a518b8057215eb54040d2151801e344 100644
 --- a/launcher/lang/en.json
 +++ b/launcher/lang/en.json
-@@ -2157,5 +2157,33 @@
+@@ -2158,5 +2158,33 @@
    "Your router did not open the port: {reason}": "Your router did not open the port: {reason}",
    "Asking your router to open the port…": "Asking your router to open the port…",
    "The port is opened once the server runs.": "The port is opened once the server runs.",
@@ -1137,15 +1137,15 @@ index 9a56388caf210f8fb0c7abb529dacfd0318e8771..8b6e6ff0e88f9e5bdd20c8c9bc21714f
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 til 16 bókstavir, tøl ella undirstrikur. Skift nøvn frá ovastu strikuni eisini. Net-ambætarar taka ikki offline nøvn."
  }
 diff --git a/launcher/lang/fr.json b/launcher/lang/fr.json
-index 4528f39d36617cd86c1cba6e1ad0b2c06d87b9e2..b9755f6fd0b3b654049a4a60dc2a147b2a714b87 100644
+index 8159c8d3606be1af2e5f7bc961d5ce1d8ed091ad..3c65746fdf0bd66e6715341af0fa7f8187189b45 100644
 --- a/launcher/lang/fr.json
 +++ b/launcher/lang/fr.json
-@@ -1387,5 +1387,33 @@
-   "Your router did not open the port: {reason}": "Your router did not open the port: {reason}",
-   "Asking your router to open the port…": "Asking your router to open the port…",
-   "The port is opened once the server runs.": "The port is opened once the server runs.",
--  "This computer has no private network address, so there is no router to ask.": "This computer has no private network address, so there is no router to ask."
-+  "This computer has no private network address, so there is no router to ask.": "This computer has no private network address, so there is no router to ask.",
+@@ -1980,5 +1980,33 @@
+   "Update this instance, or ask its author for an update made for this game.": "Mettez à jour cette instance, ou demandez à son auteur une mise à jour conçue pour ce jeu.",
+   "The next build tries it, and switches it off if that fails.": "La prochaine compilation l'essaie, et le désactive en cas d'échec.",
+   "The game closed unexpectedly: {error}. Its log may say more.": "Le jeu s'est fermé de façon inattendue : {error}. Son journal en dit peut-être plus.",
+-  "The mod's listing in your browser": "La page du mod dans votre navigateur"
++  "The mod's listing in your browser": "La page du mod dans votre navigateur",
 +  "Developer options": "Options pour les développeurs",
 +  "New name": "Nouveau nom",
 +  "Classic arms": "Bras classiques",
@@ -3516,10 +3516,10 @@ index e4eb4d94497b0a1a37eedda04125361dfe4da649..a26632b51c0af27acb95e0661ad5a266
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 si 16 awọn lẹta, awọn nọmba tabi awọn abẹlẹ. Yipada awọn orukọ lati oke igi paapaa. Awọn olupin ori ayelujara ko gba awọn orukọ aisinipo."
  }
 diff --git a/launcher/lang/zh.json b/launcher/lang/zh.json
-index 75c126742eec4dfc8c915281e1b586d15ba57778..f58d288efdaf1f329092bafac9ac1987387ac856 100644
+index fd909559e8cca884c85fbdfe4083b23a58fb0c18..deba10f151755f0bec9146624337a4623e26d519 100644
 --- a/launcher/lang/zh.json
 +++ b/launcher/lang/zh.json
-@@ -2270,5 +2270,33 @@
+@@ -2271,5 +2271,33 @@
    "Your router did not open the port: {reason}": "路由器没有打开端口：{reason}",
    "Asking your router to open the port…": "正在请求路由器打开端口…",
    "The port is opened once the server runs.": "服务器运行后会打开端口。",
@@ -5524,10 +5524,10 @@ index c9830f6b20906bd5ef01c9652be434dbcd735460..6b6acbb5528fd84e308219c5ad1d02ac
              } else {
                  self.owner
 diff --git a/launcher/src/instances.rs b/launcher/src/instances.rs
-index f9f663c5d7ad48491a798778202eff827374d8f5..328fcdae76146d147bbd6f2f37145d49f0ec2366 100644
+index 5fc72bdaa90f4a6f93a36b2da8f0d0cd15549fa6..c6e44c1b3031dfae1232dfb0dd63f50880395333 100644
 --- a/launcher/src/instances.rs
 +++ b/launcher/src/instances.rs
-@@ -2321,6 +2321,34 @@ fn follow_player(game_home: &Path, home: &Path) {
+@@ -2323,6 +2323,34 @@ fn follow_player(game_home: &Path, home: &Path) {
      }
  }
  
