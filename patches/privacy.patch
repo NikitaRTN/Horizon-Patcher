@@ -3594,7 +3594,7 @@ index 6abb911f84489a72599d8c031576b12075e45664..90e591d0b826e26e95fc77f7ff59e841
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "Izinhlamvu ezi-3 kuye kweziyi-16, izinombolo noma ama-underscore. Shintsha amagama ukusuka kubha ephezulu futhi. Amaseva aku-inthanethi awathathi amagama angaxhunyiwe ku-inthanethi."
  }
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f05794507fd75727 100644
+index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6e668b61f 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -7,7 +7,7 @@
@@ -3689,7 +3689,39 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
          Ok(())
      }
      /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
-@@ -2628,7 +2643,7 @@ impl Accounts {
+@@ -2607,19 +2622,18 @@ impl Accounts {
+         // A changed profile still goes through the lock below and is merged into the list
+         // as it is then, so sign-ins and sign-outs meanwhile stay.
+         let saved = Self::load_from(path);
+-        let unchanged = self.old_offline.is_empty()
+-            && self.accounts.iter().all(|a| {
+-                saved
+-                    .accounts
+-                    .iter()
+-                    .find(|s| s.uuid == a.uuid)
+-                    .is_none_or(|s| s == a)
+-            })
+-            && !(saved.selected().is_none()
+-                && self
+-                    .selected
+-                    .as_ref()
+-                    .is_some_and(|u| saved.accounts.iter().any(|a| &a.uuid == u)));
++        let unchanged = self.accounts.iter().all(|a| {
++            saved
++                .accounts
++                .iter()
++                .find(|s| s.uuid == a.uuid)
++                .is_none_or(|s| s == a)
++        }) && !(saved.selected().is_none()
++            && saved.offline_selected.is_none()
++            && self
++                .selected
++                .as_ref()
++                .is_some_and(|u| saved.accounts.iter().any(|a| &a.uuid == u)));
+         if unchanged {
+             return Ok(());
+         }
+@@ -2628,7 +2642,7 @@ impl Accounts {
          for account in &self.accounts {
              saved.update(account.clone());
          }
@@ -3698,7 +3730,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
              saved.selected = self
                  .selected
                  .clone()
-@@ -2676,7 +2691,7 @@ impl Accounts {
+@@ -2676,7 +2690,7 @@ impl Accounts {
          Ok(())
      }
      /// Whether an account here owned the game at its last check (the keychain's answer, no
@@ -3707,7 +3739,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
          // The selected account first: it owning the game ends the search after one account's
          // item — every account's item read can ask for the keychain (macOS, #4912).
-@@ -2686,15 +2701,112 @@ impl Accounts {
+@@ -2686,15 +2700,112 @@ impl Accounts {
              .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns))
      }
  
@@ -3825,7 +3857,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      /// A renewed profile (its name or skin changed) in place of the old one; who plays stays.
      fn update(&mut self, account: Account) {
          if let Some(a) = self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
-@@ -2721,8 +2833,9 @@ impl Accounts {
+@@ -2721,8 +2832,9 @@ impl Accounts {
          Ok(accounts)
      }
  
@@ -3837,7 +3869,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
          store.delete(uuid)?;
          self.accounts.retain(|a| a.uuid != uuid);
          if self.selected.as_deref() == Some(uuid) {
-@@ -2735,9 +2848,8 @@ impl Accounts {
+@@ -2735,9 +2847,8 @@ impl Accounts {
  /// No account in the launcher owns Minecraft: Java Edition: the game must not start.
  #[derive(Debug, Default, PartialEq)]
  pub struct NoOwner {
@@ -3849,7 +3881,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      pub keyring: Option<String>,
  }
  impl std::fmt::Display for NoOwner {
-@@ -2767,8 +2879,8 @@ impl NoOwner {
+@@ -2767,8 +2878,8 @@ impl NoOwner {
  /// The owner gate's pass for one launch.
  #[derive(Debug, Default)]
  pub struct Launch {
@@ -3860,7 +3892,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      pub session: Option<(Account, Secrets)>,
      /// Why the selected account plays without its session this time.
      pub offline: Option<String>,
-@@ -2983,37 +3095,45 @@ fn launch_inner(
+@@ -2983,37 +3094,45 @@ fn launch_inner(
      }
  }
  
@@ -3930,7 +3962,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      }
  }
  
-@@ -3250,14 +3370,19 @@ pub struct GameSession {
+@@ -3250,14 +3369,19 @@ pub struct GameSession {
  }
  
  /// The owner gate for the game about to start, then the selected account's session in a file
@@ -3952,7 +3984,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      )?;
      let env = split_sessions(
          game_home,
-@@ -3274,7 +3399,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
+@@ -3274,7 +3398,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
  /// plays changes for this launch only, so several games can play as several accounts at once
  /// (#4952). What the services renewed (tokens, names, skins) is still kept; which account
  /// `account select` picked is not touched.
@@ -3961,7 +3993,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      let mut accounts = Accounts::load();
      let pass = launch_as(
          &Endpoints::live(),
-@@ -3304,13 +3429,21 @@ fn launch_as(
+@@ -3304,13 +3428,21 @@ fn launch_as(
      client_id: Option<&str>,
      store: &dyn SecretStore,
      accounts: &mut Accounts,
@@ -3988,7 +4020,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..414e0287d9df090eeb4a8035f0579450
      pass
  }
  
-@@ -3337,7 +3470,7 @@ fn split_sessions(
+@@ -3337,7 +3469,7 @@ fn split_sessions(
      playing: Option<&str>,
  ) -> Vec<(&'static str, String)> {
      if splitscreen_on(game_home) {
@@ -5721,7 +5753,7 @@ index 633e7d7e66aa228f6683fcc35621c8a9f7ea0090..e44a1a72d6e904ac7b36ae7456105a1e
          // Each check reads the keychain (a prompt on macOS): page switches check every account
          // at most once a minute, and an account added meanwhile at once.
 diff --git a/launcher/src/lib.rs b/launcher/src/lib.rs
-index 0f2620bfd51d7dc74250c53fec1e2762a999a50c..ba6d0fc82ef183e3b89fee52cf93653edb350760 100644
+index 0f2620bfd51d7dc74250c53fec1e2762a999a50c..fe0ac2ca10475821e47e936ddc1fc19e4c50820c 100644
 --- a/launcher/src/lib.rs
 +++ b/launcher/src/lib.rs
 @@ -46,6 +46,7 @@ pub mod native_mods;
@@ -5732,17 +5764,16 @@ index 0f2620bfd51d7dc74250c53fec1e2762a999a50c..ba6d0fc82ef183e3b89fee52cf93653e
  pub mod packs;
  pub mod pictures;
  pub(crate) mod private_build_dir;
-@@ -63,6 +64,8 @@ pub mod servers;
+@@ -63,6 +64,7 @@ pub mod servers;
  pub mod setup_args;
  pub mod shop;
  pub mod shortcut;
-+pub mod signed;
 +pub mod skins;
  pub mod sources;
  pub mod tailscale;
  pub mod telemetry;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..935c98df7c9d1399719b2b1a5d755bd03cac8bd6 100644
+index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..5e98559e89e145802ff069bcdab96f2cc5ee6f81 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
 @@ -25,6 +25,7 @@ mod console;
@@ -5753,16 +5784,15 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..935c98df7c9d1399719b2b1a5d755bd0
  mod developer_play;
  mod export_page;
  mod frame;
-@@ -97,6 +98,8 @@ mod servers_page;
+@@ -97,6 +98,7 @@ mod servers_page;
  mod setup_page;
  mod shell;
  mod shortcut_page;
 +mod skin_page;
-+mod sky;
  mod specimen;
  mod sticky;
  mod switch_page;
-@@ -484,6 +487,10 @@ struct Launcher {
+@@ -484,6 +486,10 @@ struct Launcher {
      /// Where the mouse went down to close a menu by pressing outside it, so that the
      /// same press, ending on the menu's own button, doesn't open it again.
      menu_closed_at: Option<Point<Pixels>>,
@@ -5773,7 +5803,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..935c98df7c9d1399719b2b1a5d755bd0
      /// The Wardrobe page's account and outfit (`wardrobe_page.rs`).
      wardrobe: Option<wardrobe_page::Wardrobe>,
      /// Name tag styles' marks; they outlive the account's `wardrobe`.
-@@ -572,6 +579,14 @@ struct Launcher {
+@@ -572,6 +578,14 @@ struct Launcher {
      owner: Option<bool>,
      /// Play was refused (or Home's Sign in pressed): the owner gate's screen is open.
      owner_screen_open: bool,
@@ -5788,7 +5818,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..935c98df7c9d1399719b2b1a5d755bd0
      /// The game is waiting for its session (a token renewal), or a Java instance for its files
      /// and Java (`start_java`), before it starts.
      starting_client: Option<String>,
-@@ -726,6 +741,10 @@ struct Launcher {
+@@ -726,6 +740,10 @@ struct Launcher {
      aside: while_playing::Aside,
      /// The selected instance's desktop shortcut (`shortcut_page.rs`).
      shortcuts: shortcut_page::Shortcuts,
@@ -5799,7 +5829,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..935c98df7c9d1399719b2b1a5d755bd0
      /// The player's servers, for the sidebar until the Servers page has read them.
      side_servers: Vec<horizon_launcher::servers::Entry>,
      /// The pixel art made for this window (`art.rs`), and pictures downloaded by URL.
-@@ -863,12 +882,36 @@ fn main() {
+@@ -863,12 +881,36 @@ fn main() {
  
  /// Whether the click `event` began with the mouse-down that closed a menu at `closed_at`.
  /// A keyboard click never did.
@@ -5836,7 +5866,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..935c98df7c9d1399719b2b1a5d755bd0
      #[test]
      fn an_unopenable_data_folder_starts_on_settings_instead_of_exiting() {
          use super::{page_after_startup, Page};
-@@ -1269,6 +1312,18 @@ mod tests {
+@@ -1269,6 +1311,18 @@ mod tests {
          ));
      }
  

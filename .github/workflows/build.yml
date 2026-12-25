@@ -54,13 +54,13 @@ jobs:
           $global:LASTEXITCODE = 0
       # sccache keys compiled objects by content, so a new upstream release only
       # recompiles what actually changed instead of the whole launcher from
-      # scratch. Enabled only on trusted main/release runs; PR builds keep the
-      # existing rust-cache and launcher-cache behavior and never write here.
+      # scratch. Enabled on main/release runs and trusted same-repository PRs;
+      # fork PRs never read or write this cache.
       - name: Start sccache compiler cache
-        if: steps.prepare.outputs.publish == 'true' && github.event_name != 'pull_request'
+        if: steps.prepare.outputs.publish == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Route Rust compilation through sccache
-        if: steps.prepare.outputs.publish == 'true' && github.event_name != 'pull_request'
+        if: steps.prepare.outputs.publish == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         shell: pwsh
         run: |
           "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
@@ -175,7 +175,7 @@ jobs:
             'the_cli_requires_a_prepared_version_for_offline_play',
             'the_mcp_server_requires_a_prepared_version_for_offline_play'
           )
-          cargo test --release --locked --no-fail-fast -- --color never | Tee-Object -Variable testOutput
+          cargo test --release --locked --no-fail-fast --lib --bins --tests -- --color never | Tee-Object -Variable testOutput
           if ($LASTEXITCODE -ne 0) { throw 'Launcher test suite failed' }
           foreach ($test in $requiredTests) {
             $pattern = '^test\s+(?:[^\s]*::)?' + [regex]::Escape($test) + '\s+\.\.\.\s+ok\s*$'
