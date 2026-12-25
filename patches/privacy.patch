@@ -5773,7 +5773,7 @@ index 0f2620bfd51d7dc74250c53fec1e2762a999a50c..fe0ac2ca10475821e47e936ddc1fc19e
  pub mod tailscale;
  pub mod telemetry;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..5e98559e89e145802ff069bcdab96f2cc5ee6f81 100644
+index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94eae5a7a869 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
 @@ -25,6 +25,7 @@ mod console;
@@ -5792,18 +5792,16 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..5e98559e89e145802ff069bcdab96f2c
  mod specimen;
  mod sticky;
  mod switch_page;
-@@ -484,6 +486,10 @@ struct Launcher {
+@@ -484,6 +486,8 @@ struct Launcher {
      /// Where the mouse went down to close a menu by pressing outside it, so that the
      /// same press, ending on the menu's own button, doesn't open it again.
      menu_closed_at: Option<Point<Pixels>>,
 +    /// Settings > Account's skin panel for an offline name (`skin_page.rs`).
 +    skin: Option<skin_page::SkinPanel>,
-+    /// Settings > Account's skin panel for an offline name (`skin_page.rs`).
-+    skin: Option<skin_page::SkinPanel>,
      /// The Wardrobe page's account and outfit (`wardrobe_page.rs`).
      wardrobe: Option<wardrobe_page::Wardrobe>,
      /// Name tag styles' marks; they outlive the account's `wardrobe`.
-@@ -572,6 +578,14 @@ struct Launcher {
+@@ -572,6 +576,10 @@ struct Launcher {
      owner: Option<bool>,
      /// Play was refused (or Home's Sign in pressed): the owner gate's screen is open.
      owner_screen_open: bool,
@@ -5811,25 +5809,19 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..5e98559e89e145802ff069bcdab96f2c
 +    /// (`dev_options`) for this run.
 +    dev_clicks: u8,
 +    dev_options: bool,
-+    /// Clicks on the sidebar's launcher version, and whether they revealed the developer options
-+    /// (`dev_options`) for this run.
-+    dev_clicks: u8,
-+    dev_options: bool,
      /// The game is waiting for its session (a token renewal), or a Java instance for its files
      /// and Java (`start_java`), before it starts.
      starting_client: Option<String>,
-@@ -726,6 +740,10 @@ struct Launcher {
+@@ -726,6 +734,8 @@ struct Launcher {
      aside: while_playing::Aside,
      /// The selected instance's desktop shortcut (`shortcut_page.rs`).
      shortcuts: shortcut_page::Shortcuts,
 +    /// The name the game made up for an offline player (`horizon-player.txt`), for the top bar.
 +    offline_name: Option<String>,
-+    /// The name the game made up for an offline player (`horizon-player.txt`), for the top bar.
-+    offline_name: Option<String>,
      /// The player's servers, for the sidebar until the Servers page has read them.
      side_servers: Vec<horizon_launcher::servers::Entry>,
      /// The pixel art made for this window (`art.rs`), and pictures downloaded by URL.
-@@ -863,12 +881,36 @@ fn main() {
+@@ -863,6 +873,21 @@ fn main() {
  
  /// Whether the click `event` began with the mouse-down that closed a menu at `closed_at`.
  /// A keyboard click never did.
@@ -5851,22 +5843,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..5e98559e89e145802ff069bcdab96f2c
  fn closed_by_press(closed_at: Option<Point<Pixels>>, event: &ClickEvent) -> bool {
      matches!(event, ClickEvent::Mouse(click) if closed_at == Some(click.down.position))
  }
- 
- #[cfg(test)]
- mod tests {
-+    #[test]
-+    fn the_offline_name_is_read_from_its_key() {
-+        use super::player_name;
-+        assert_eq!(player_name("name:Player63010\n").as_deref(), Some("Player63010"));
-+        assert_eq!(player_name("name:Steve\r\n").as_deref(), Some("Steve"));
-+        assert_eq!(player_name("Player63010\n"), None);
-+        assert_eq!(player_name(""), None);
-+    }
-+
-     #[test]
-     fn an_unopenable_data_folder_starts_on_settings_instead_of_exiting() {
-         use super::{page_after_startup, Page};
-@@ -1269,6 +1311,18 @@ mod tests {
+@@ -1269,6 +1294,18 @@ mod tests {
          ));
      }
  
@@ -6182,15 +6159,14 @@ index 4d16a0712198d359c04918321ba66ce0e57a664c..d2b313ffb6b95f70490cd36d665e40d0
              ATLAUNCHER => found.extend(atlauncher_instances(&dir)),
              _ => {}
 diff --git a/launcher/src/other_launchers/tests.rs b/launcher/src/other_launchers/tests.rs
-index 3b9845122c55cffb598e08274eb681d56431c95f..3a931c5a1ea34e43da881e4d5c71c5adee3cce2a 100644
+index 3b9845122c55cffb598e08274eb681d56431c95f..17efefabbc1fd109f61164be6357b4f3ab78bd73 100644
 --- a/launcher/src/other_launchers/tests.rs
 +++ b/launcher/src/other_launchers/tests.rs
-@@ -574,3 +574,27 @@ fn copying_an_instance_leaves_its_links_behind() {
+@@ -574,3 +574,26 @@ fn copying_an_instance_leaves_its_links_behind() {
      }
      let _ = fs::remove_dir_all(&root);
  }
 +
-+#[test]
 +#[test]
 +fn elyprism_windows_instances_are_discovered() {
 +    let root = scratch("elyprism-windows");
@@ -6421,7 +6397,7 @@ index 09a5674466c10e95cd6dd277b94875b7ed28d736..ad9a52ee0cd7352532d598c63a41fdeb
      fn add_server_folder(&mut self, cx: &mut Context<Self>) {
 diff --git a/launcher/src/skin_page.rs b/launcher/src/skin_page.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..d4bcb8a9e603fa125bdc52189faa42142bd18f80
+index 0000000000000000000000000000000000000000..fc7cc05832677853573d9d43689c3426458a4a75
 --- /dev/null
 +++ b/launcher/src/skin_page.rs
 @@ -0,0 +1,264 @@
@@ -6578,7 +6554,7 @@ index 0000000000000000000000000000000000000000..d4bcb8a9e603fa125bdc52189faa4214
 +                .h(px(h + 24.))
 +                .bg(t.well)
 +                .border_2()
-+                .border_color(t.outline)
++                .border_color(t.rule)
 +                .child(match image {
 +                    Some(i) => gpui::img(i).w(px(w)).h(px(h)).into_any_element(),
 +                    None => text(theme::CAPTION)
@@ -7066,7 +7042,7 @@ index 96361397bb8b27a466c0dea7c5161e56aac3ab8c..88a8945b85f04264a0c2e0114c7504c1
      horizon_launcher::update_handoff::take_min_restarted_env();
      if let Some(code) = backend::prepare_job::worker() {
 diff --git a/launcher/src/switch_page.rs b/launcher/src/switch_page.rs
-index 5a56f931ba43b9fd5adf4d584eab58353cc58153..685b0453aa4feef4bc8008e8165ccce1de7bc47e 100644
+index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a7c2f4e30 100644
 --- a/launcher/src/switch_page.rs
 +++ b/launcher/src/switch_page.rs
 @@ -1,6 +1,8 @@
@@ -7186,7 +7162,20 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..685b0453aa4feef4bc8008e8165ccce1
                      .child(
                          div()
                              .flex()
-@@ -132,7 +167,7 @@ impl Launcher {
+@@ -121,18 +156,18 @@ impl Launcher {
+                                 text(theme::LABEL)
+                                     .truncate()
+                                     .text_color(t.ink)
+-                                    .child(row.name),
++                                    .child(name),
+                             )
+                             .child(
+                                 text(theme::CAPTION)
+                                     .truncate()
+                                     .text_color(subtitle_color)
+-                                    .child(row.subtitle),
++                                    .child(how),
+                             ),
                      )
                      .when(chosen, |d| d.child(div().size(px(6.)).bg(t.accent)))
                      .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
