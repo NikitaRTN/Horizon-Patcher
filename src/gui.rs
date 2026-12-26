@@ -14,6 +14,7 @@ enum Message {
     Ipc(String),
     Scanned(Vec<PathBuf>),
     Installed(Result<(), String>),
+    SupportedInstalled(Result<PathBuf, String>),
     SmokeTimeout,
 }
 
@@ -42,6 +43,11 @@ fn install(proxy: EventLoopProxy<Message>, target: PathBuf) {
             crate::apply(&p)
         });
         let _ = proxy.send_event(Message::Installed(result));
+    });
+}
+fn install_supported(proxy: EventLoopProxy<Message>) {
+    thread::spawn(move || {
+        let _ = proxy.send_event(Message::SupportedInstalled(crate::install_supported()));
     });
 }
 pub fn run(smoke: bool) -> Result<(), String> {
@@ -99,7 +105,7 @@ pub fn run(smoke: bool) -> Result<(), String> {
             Event::UserEvent(Message::Scanned(found)) => {
                 busy = false; paths = found; files_message(&webview, &paths, 0);
                 if smoke {
-                    let _ = webview.evaluate_script(r#"(() => { const b=document.getElementById('btnDownload'), c=document.getElementById('starCanvas'), v=document.getElementById('compatibleVersion').textContent; let ok=!!b && !b.disabled && !!c && c.width>0 && !!v && document.body.getBoundingClientRect().width>0; window.onNativeMessage({type:'init',version:null,tag:''}); ok=ok && b.disabled; window.onNativeMessage({type:'init',version:v,tag:'smoke'}); window.onNativeMessage({type:'busy',kind:'scan'}); ok=ok && !b.disabled; if(ok)b.click(); window.ipc.postMessage(JSON.stringify({action:'smoke_report',ok})); })();"#);
+                    let _ = webview.evaluate_script(r#"(() => { const b=document.getElementById('btnDownload'), c=document.getElementById('starCanvas'), v=document.getElementById('compatibleVersion').textContent; let ok=!!b && !b.disabled && !!c && c.width>0 && !!v && document.body.getBoundingClientRect().width>0; window.onNativeMessage({type:'init',version:null,tag:''}); ok=ok && b.disabled; window.onNativeMessage({type:'init',version:v,tag:'smoke'}); window.onNativeMessage({type:'busy',kind:'scan'}); ok=ok && b.disabled; window.onNativeMessage({type:'files',files:[],selected:0}); ok=ok && !b.disabled; if(ok)b.click(); window.ipc.postMessage(JSON.stringify({action:'smoke_report',ok})); })();"#);
                 }
             }
             Event::UserEvent(Message::SmokeTimeout) if smoke => { *flow = ControlFlow::Exit; }
@@ -108,6 +114,36 @@ pub fn run(smoke: bool) -> Result<(), String> {
                 match result {
                     Ok(()) => post(&webview, serde_json::json!({"type":"installed", "ok":true})),
                     Err(error) => post(&webview, serde_json::json!({"type":"installed", "ok":false, "error":friendly_error(&error)})),
+                }
+            }
+            Event::UserEvent(Message::SupportedInstalled(result)) => {
+                busy = false;
+                match result {
+                    Ok(path) => {
+                        let selected = paths
+                            .iter()
+                            .position(|p| p == &path)
+                            .unwrap_or_else(|| {
+                                paths.push(path.clone());
+                                paths.len() - 1
+                            });
+                        let files: Vec<_> =
+                            paths.iter().map(|p| crate::plain_windows_path(p)).collect();
+                        post(
+                            &webview,
+                            serde_json::json!({
+                                "type": "supported_installed",
+                                "ok": true,
+                                "files": files,
+                                "selected": selected,
+                                "path": crate::plain_windows_path(&path),
+                            }),
+                        );
+                    }
+                    Err(error) => post(
+                        &webview,
+                        serde_json::json!({"type":"installed", "ok":false, "error":friendly_error(&error)}),
+                    ),
                 }
             }
             Event::UserEvent(Message::Ipc(raw)) => {
@@ -132,10 +168,10 @@ pub fn run(smoke: bool) -> Result<(), String> {
                     }
                     "download" if smoke => { smoke_download=true; }
                     "smoke_report" if smoke => { smoke_ok=smoke_download && message.get("ok").and_then(|v|v.as_bool())==Some(true); *flow=ControlFlow::Exit; }
-                    "download" => {
-                        if let Some(version) = crate::compatible_version(crate::BUILD_TAG) {
-                            if let Err(e) = open::that(crate::official_setup_url(version)) { post(&webview, serde_json::json!({"type":"error", "error":format!("Не удалось открыть ссылку: {e}")})); }
-                        }
+                    "download" if !busy => {
+                        busy = true;
+                        post(&webview, serde_json::json!({"type":"busy", "kind":"download"}));
+                        install_supported(proxy.clone());
                     }
                     "minimize" => window.set_minimized(true),
                     "maximize" => window.set_maximized(!window.is_maximized()),
