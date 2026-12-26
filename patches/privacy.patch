@@ -1,5 +1,5 @@
 diff --git a/docs/hosting.md b/docs/hosting.md
-index 90d4dde0437c15c6926c32035d0ca27cfabe1e1f..809a7fee37e81b431923c1187e89efa869a33255 100644
+index f510127db3cd06f88ccdbfe96f8905e541e01407..44e5d62bad1e90bdecb1c9e1b5e2506810ea2118 100644
 --- a/docs/hosting.md
 +++ b/docs/hosting.md
 @@ -20,7 +20,7 @@ plan are in [server.md](server.md).
@@ -12,10 +12,10 @@ index 90d4dde0437c15c6926c32035d0ca27cfabe1e1f..809a7fee37e81b431923c1187e89efa8
    2026-11-01 and newer) sign their chat, and with `enforce-secure-profile=true` (the default) unsigned chat is
    refused. On an offline server, or for a player without a chat session, chat stays unsigned and shows as not
 diff --git a/docs/launcher-commands.md b/docs/launcher-commands.md
-index 76aff58c22c1750a00394f91632c968a80709ec7..f95907622c796c5a0b403562a0cc15331bcf995c 100644
+index 431e4850338be7dc618587d90a7ff3ac51748951..7c2f1c0ad53e7ae93c3d0a0edeeb57e5395792ab 100644
 --- a/docs/launcher-commands.md
 +++ b/docs/launcher-commands.md
-@@ -232,7 +232,7 @@ MCP: `account_sign_out`, needs `confirm: true`.
+@@ -234,7 +234,7 @@ MCP: `account_sign_out`, needs `confirm: true`.
  
  ## `horizon-launcher account select`
  
@@ -24,7 +24,7 @@ index 76aff58c22c1750a00394f91632c968a80709ec7..f95907622c796c5a0b403562a0cc1533
  
      horizon-launcher account select <WHO>
  
-@@ -240,6 +240,41 @@ Play as this account.
+@@ -242,6 +242,41 @@ Play as this account.
  
  MCP: `account_select`.
  
@@ -786,10 +786,10 @@ index bf0699aafcac39426bd67034100213aa3a526a24..e368f7b06780cb3133f7c7251b6dd5e9
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 έως 16 γράμματα, αριθμοί ή κάτω παύλες. Μπορείτε επίσης να αλλάξετε όνομα από την επάνω γραμμή. Οι διαδικτυακοί διακομιστές δεν δέχονται ονόματα εκτός σύνδεσης."
  }
 diff --git a/launcher/lang/en.json b/launcher/lang/en.json
-index 23987e17e971866bd9db22ce136cdfb9fd3c0ca8..33d9fcb92a518b8057215eb54040d2151801e344 100644
+index 4da26caa30fbc9344af6494743bf75300e5a826f..25dc72b1dbd6b1b7ad27c9af606c3ed957d09e61 100644
 --- a/launcher/lang/en.json
 +++ b/launcher/lang/en.json
-@@ -2158,5 +2158,33 @@
+@@ -2160,5 +2160,33 @@
    "Your router did not open the port: {reason}": "Your router did not open the port: {reason}",
    "Asking your router to open the port…": "Asking your router to open the port…",
    "The port is opened once the server runs.": "The port is opened once the server runs.",
@@ -2697,10 +2697,10 @@ index 6db1c1f30ff2ff40e45b6cba08bd58dbe0d33972..9aa2d495b6f76ab058ebe299524fd903
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "Între 3 și 16 litere, cifre sau liniuțe de subliniere. Puteți schimba numele și din bara de sus. Serverele online nu acceptă nume offline."
  }
 diff --git a/launcher/lang/ru.json b/launcher/lang/ru.json
-index aebd9909563b99eb2aa9417ecaba491de20c14db..75cafc087ab8e56dc42ddbb64bd53a92b554267b 100644
+index 03ae75d01578df4eb659c57eb416fae37bb0f717..d8fc061097332144574d4f8f377953dfcdc7d11a 100644
 --- a/launcher/lang/ru.json
 +++ b/launcher/lang/ru.json
-@@ -2222,5 +2222,33 @@
+@@ -2223,5 +2223,33 @@
    "Go back": "Вернуться",
    "Update this instance, or ask its author for an update made for this game.": "Обновите этот экземпляр или попросите его автора об обновлении для этой игры.",
    "The next build tries it, and switches it off if that fails.": "Следующая сборка попробует его и отключит, если это не удастся.",
@@ -3516,10 +3516,10 @@ index e4eb4d94497b0a1a37eedda04125361dfe4da649..a26632b51c0af27acb95e0661ad5a266
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 si 16 awọn lẹta, awọn nọmba tabi awọn abẹlẹ. Yipada awọn orukọ lati oke igi paapaa. Awọn olupin ori ayelujara ko gba awọn orukọ aisinipo."
  }
 diff --git a/launcher/lang/zh.json b/launcher/lang/zh.json
-index fd909559e8cca884c85fbdfe4083b23a58fb0c18..deba10f151755f0bec9146624337a4623e26d519 100644
+index 0a4814a5ff8f131e594f4fa5d37f11f2be85cdb3..5b9fe5d0089704c1dae831ac33223327d7abfe49 100644
 --- a/launcher/lang/zh.json
 +++ b/launcher/lang/zh.json
-@@ -2271,5 +2271,33 @@
+@@ -2273,5 +2273,33 @@
    "Your router did not open the port: {reason}": "路由器没有打开端口：{reason}",
    "Asking your router to open the port…": "正在请求路由器打开端口…",
    "The port is opened once the server runs.": "服务器运行后会打开端口。",
@@ -4030,7 +4030,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
          let env = account_sessions(
              &Endpoints::live(),
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index 7bbe124cbf294b7e7db4554da88ab78d275c822d..28a2f5a9e9c98f1f355367f2ae10fe35b6f7ce29 100644
+index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af27f0fc5ee 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
 @@ -785,8 +785,8 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
@@ -4269,7 +4269,7 @@ index 7bbe124cbf294b7e7db4554da88ab78d275c822d..28a2f5a9e9c98f1f355367f2ae10fe35
          r#"{"accounts":[],"selected":null}"#
      );
  }
-@@ -3255,7 +3293,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
+@@ -3312,7 +3350,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
  }
  
  #[test]
@@ -4278,7 +4278,7 @@ index 7bbe124cbf294b7e7db4554da88ab78d275c822d..28a2f5a9e9c98f1f355367f2ae10fe35
      let store = MemoryStore::default();
      let mut accounts = signed_in(&store, &secrets("old", true));
      let mut other = notch();
-@@ -3275,6 +3313,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
+@@ -3332,6 +3370,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
      .unwrap();
      assert_eq!(accounts.selected.as_deref(), Some(other.uuid.as_str()));
      assert_eq!(kept(&store).minecraft_token, "renewed");
@@ -4299,7 +4299,7 @@ index 7bbe124cbf294b7e7db4554da88ab78d275c822d..28a2f5a9e9c98f1f355367f2ae10fe35
  }
  
  #[test]
-@@ -3399,26 +3451,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -3456,26 +3508,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
          skin: None,
          cape: None,
      });
@@ -4343,7 +4343,7 @@ index 7bbe124cbf294b7e7db4554da88ab78d275c822d..28a2f5a9e9c98f1f355367f2ae10fe35
  }
  
  #[test]
-@@ -4290,3 +4348,29 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
+@@ -4347,3 +4405,29 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
          2
      );
  }
@@ -4374,10 +4374,10 @@ index 7bbe124cbf294b7e7db4554da88ab78d275c822d..28a2f5a9e9c98f1f355367f2ae10fe35
 +    let _ = std::fs::remove_dir_all(&dir);
 +}
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca8292a23391f 100644
+index a8f2f85d47dcf1f2a7ced3a15b313a514df90417..e0a069acf6c40c5e2d2a015f812f4f3999fe5965 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
-@@ -2520,6 +2520,7 @@ fn download_for_owner(
+@@ -2565,6 +2565,7 @@ fn download_for_owner(
      let mut accounts = account::Accounts::load();
      // Any account that owns the game may download it, not only the one that plays; a kept
      // trusted answer lets Play start but does not authorize a download, so ask afresh.
@@ -4385,7 +4385,7 @@ index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca829
      let pass = account::launch_fresh(
          &account::Endpoints::live(),
          account::client_id().as_deref(),
-@@ -2571,7 +2572,17 @@ pub fn java_game(
+@@ -2616,7 +2617,17 @@ pub fn java_game(
              instance.name
          )
      })?;
@@ -4404,7 +4404,7 @@ index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca829
      let minecraft = data_dir().join("minecraft");
      let id = mojang::relative(&game.minecraft)?;
      let natives = minecraft.join("natives").join(&id);
-@@ -2586,7 +2597,11 @@ pub fn java_game(
+@@ -2631,7 +2642,11 @@ pub fn java_game(
      if !marker.is_file() {
          let listed = crate::minecraft_versions::load()?;
          let version = listed.find(&game.minecraft)?;
@@ -4417,7 +4417,7 @@ index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca829
          fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))?;
      }
      // The Java the game needs, which also runs a loader's installer.
-@@ -6334,8 +6349,8 @@ mod tests {
+@@ -6374,8 +6389,8 @@ mod tests {
          assert!(asked.lock().unwrap().is_empty());
          let _ = fs::remove_dir_all(&dir);
  
@@ -4428,7 +4428,7 @@ index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca829
          let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
          let mut files = vec![src.clone()];
          let mut sources = Vec::new();
-@@ -6352,7 +6367,7 @@ mod tests {
+@@ -6392,7 +6407,7 @@ mod tests {
                  sources.push((name, in_tests, text));
              }
          }
@@ -4437,7 +4437,7 @@ index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca829
              .iter()
              .filter(|(_, tests, _)| !tests)
              .flat_map(|(name, _, text)| {
-@@ -6360,7 +6375,19 @@ mod tests {
+@@ -6400,7 +6415,19 @@ mod tests {
                      .map(move |_| name.as_str())
              })
              .collect();
@@ -4457,7 +4457,7 @@ index f0c95f19be0c214521ec354b8fe06321ccdc1294..b9457dbc01f19bd591312dc07deca829
          let backend = &sources.iter().find(|(n, ..)| n == "backend.rs").unwrap().2;
          let body = |f: &str| {
              let start = backend.find(&format!("\nfn {f}(")).unwrap();
-@@ -6402,7 +6429,9 @@ pub fn {f}("
+@@ -6442,7 +6469,9 @@ pub fn {f}("
          ] {
              for (name, tests, text) in &sources {
                  assert!(
@@ -4509,7 +4509,7 @@ index b57493ee4b282bc442b0e46c4338bbb5d454879e..d933b69c6607128ba1cceb6145368a37
                      PlayStepFailure::Keyring
                  } else {
 diff --git a/launcher/src/backend/settings.rs b/launcher/src/backend/settings.rs
-index afbcecfe24f6acd840a8075e62cdf53efed0fa98..040f5dd0913d30a8d93d330bd5627424d9f5f5f2 100644
+index e84e661c4efb4dbdc6fefc1a5a80b86b74521759..4781c95994fb8834572a9a3e0f6406d225d92080 100644
 --- a/launcher/src/backend/settings.rs
 +++ b/launcher/src/backend/settings.rs
 @@ -203,6 +203,12 @@ pub struct Settings {
@@ -4602,7 +4602,7 @@ index 0073ce07fd07166ff6e16a981a4e12679bbe201c..db65253e326698cf7f5ace7cb4d53749
                          }),
                      ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8f1c055a0 100644
+index f7a97e46623ca6d7eb370a4d9d15522771bdfab7..2fef83aa7e6eef4559d7756430ce9873ad9ae4ca 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -141,8 +141,33 @@ enum AccountCmd {
@@ -4640,7 +4640,7 @@ index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8
  }
  
  #[derive(Subcommand)]
-@@ -1706,19 +1731,24 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1717,19 +1742,24 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                  after_exit(&instance, &vars);
                  return played;
              }
@@ -4669,7 +4669,7 @@ index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8
              if version.is_none() {
                  held_update::start_line(&instance)
                      .iter()
-@@ -1726,7 +1756,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1737,7 +1767,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
              }
              let (mut cmd, recheck) = backend::client_as_with_recheck(
                  &instance.resolve_version(version.as_deref())?,
@@ -4678,7 +4678,7 @@ index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8
              )?;
              instances::apply(&mut cmd, &instance)?;
              if let Some(code) = join {
-@@ -1745,6 +1775,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1756,6 +1786,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
              }
              cmd.args(arg);
              let started = std::time::Instant::now();
@@ -4689,7 +4689,7 @@ index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8
              let vars = instance.vars(cmd.get_program());
              cmd.envs(vars.iter().map(|(k, v)| (k, v)));
              horizon_launcher::jars::prepare_launch(
-@@ -2217,10 +2251,14 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2237,10 +2271,14 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                          "selected": accounts.selected.as_ref() == Some(&a.uuid),
                          "authentication": account::session::status(account::store(), &a.uuid),
                      })).collect::<Vec<_>>(),
@@ -4705,7 +4705,7 @@ index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8
                  println!(
                      "No Microsoft account signed in. Play needs one that owns Minecraft: Java \
                       Edition: horizon-launcher account sign-in"
-@@ -2240,6 +2278,15 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2260,6 +2298,15 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                      };
                      println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
                  }
@@ -4721,7 +4721,7 @@ index bcf4853b19d314c737ff02c240607e07aab7eb1b..e9299de0b6da56e15d334bd19c1793e8
                  if !accounts.has_owner(account::store()) {
                      println!(
                          "{} {}",
-@@ -2335,10 +2382,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2355,10 +2402,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
              println!("Signed out {}.", a.name);
          }
          AccountCmd::Select { who } => {
@@ -4936,7 +4936,7 @@ index 7a0a6c84385b8d37c79a22052d8e5e1ad1ee35c9..2e62681d3482b98937bb1fbf7127c466
              );
              return;
 diff --git a/launcher/src/developer_play.rs b/launcher/src/developer_play.rs
-index 62c7554e2f54f322cf89e133d9f9107334cca063..7bd16c9ea64fd59eec1977a280dd9aba48537308 100644
+index 5b2e2d0d2fe01c7bdf4bbe7d6f1b4fe0d67eb4a4..e7b5dc74e520c64453753a25886301e9299461a8 100644
 --- a/launcher/src/developer_play.rs
 +++ b/launcher/src/developer_play.rs
 @@ -12,6 +12,7 @@ pub(crate) struct Plan {
@@ -4978,7 +4978,7 @@ index 62c7554e2f54f322cf89e133d9f9107334cca063..7bd16c9ea64fd59eec1977a280dd9aba
          // Still play, offline, and say why.
          found.notice = offline.map(|e| format!("Playing offline: {e}"));
      } else {
-@@ -142,6 +153,7 @@ mod tests {
+@@ -139,6 +150,7 @@ mod tests {
              pack: None,
              joining: None,
              quick_play: None,
@@ -5357,7 +5357,7 @@ index 9421805606aeadc57c4a4cb328d9ef6146aeb8a0..a9b41c434d95f852bd01100c36819481
  
      /// The Microsoft card: the accounts signed in here, then adding one (the mockup's card).
 diff --git a/launcher/src/glass_home.rs b/launcher/src/glass_home.rs
-index fede4917771a6bc4de171b08fcf72b5122552368..bb1e19f47c8e77a342239ff88605412076e311f6 100644
+index 05cdc3d503fc134e1ac4fd643259a56976a6b163..58933c5b4bc16b7404e11ccb326f863bacaae45c 100644
 --- a/launcher/src/glass_home.rs
 +++ b/launcher/src/glass_home.rs
 @@ -354,7 +354,7 @@ impl Launcher {
@@ -5369,7 +5369,7 @@ index fede4917771a6bc4de171b08fcf72b5122552368..bb1e19f47c8e77a342239ff886054120
                      && !horizon_launcher::developer_offline::selected() =>
                  {
                      tr("You haven't played this one yet. Sign in to start.").into()
-@@ -759,7 +759,7 @@ impl Launcher {
+@@ -760,7 +760,7 @@ impl Launcher {
                  )
              }
              None => {
@@ -5646,10 +5646,10 @@ index 8da2a80f9e12485d8d372d89e637ea3542d6e037..2147a9bae11878ff11186639331e0076
 +    assert_eq!(a[i + 1], "0");
 +}
 diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index 370efa84a455f4c5214a9cc94df2bdcc45de07fb..2608bed539c5fadb01d4fd87f6b64dff29ee0d72 100644
+index 7d0a16bbd99fd8899fe65dc5cbcd762b15ea96a0..da0b8bfd308ff2a3c567e91367d9b5a559b817a4 100644
 --- a/launcher/src/launcher_play.rs
 +++ b/launcher/src/launcher_play.rs
-@@ -845,12 +845,14 @@ impl Launcher {
+@@ -847,12 +847,14 @@ impl Launcher {
          };
          let stop = self.pre_launch_stop_for(&launch);
          let launched = instance_id.clone();
@@ -5664,7 +5664,7 @@ index 370efa84a455f4c5214a9cc94df2bdcc45de07fb..2608bed539c5fadb01d4fd87f6b64dff
          };
          let mods_tx = self.mods.tx.clone();
          let auto_enabled = self.settings.auto_updates_mods();
-@@ -923,7 +925,7 @@ impl Launcher {
+@@ -925,7 +927,7 @@ impl Launcher {
                  steps.end_with("offline");
                  Ok(None)
              } else {
@@ -5673,7 +5673,7 @@ index 370efa84a455f4c5214a9cc94df2bdcc45de07fb..2608bed539c5fadb01d4fd87f6b64dff
                  match &result {
                      Ok(_) => steps.end(),
                      Err(refused) => steps.fail(if refused.keyring.is_some() {
-@@ -991,8 +993,15 @@ impl Launcher {
+@@ -993,8 +995,15 @@ impl Launcher {
  
      pub(crate) fn load_profile_heads(&mut self) {
          let resources = self.game_resources();
@@ -5689,12 +5689,12 @@ index 370efa84a455f4c5214a9cc94df2bdcc45de07fb..2608bed539c5fadb01d4fd87f6b64dff
 +            .request(&self.accounts.accounts, &offline, resources, &self.tx);
      }
  
-     pub(crate) fn begin_auth_job(&mut self, uuid: &str) -> Option<u64> {
+     /// Reads accounts changed by another process (selection, name or skin) before an explicit
 diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 633e7d7e66aa228f6683fcc35621c8a9f7ea0090..e44a1a72d6e904ac7b36ae7456105a1e4c5d952a 100644
+index 9fb3aa36195d4f5e4dc379f9fb1fb2899cb7f9f5..64da0d120669eed3bd0d6f66954756d6cad5d7f7 100644
 --- a/launcher/src/launcher_setup.rs
 +++ b/launcher/src/launcher_setup.rs
-@@ -33,34 +33,9 @@ impl Launcher {
+@@ -33,36 +33,11 @@ impl Launcher {
              }
          })
          .detach();
@@ -5725,13 +5725,15 @@ index 633e7d7e66aa228f6683fcc35621c8a9f7ea0090..e44a1a72d6e904ac7b36ae7456105a1e
 -            }
 -        })
 -        .detach();
+         let consent_error =
+             horizon_launcher::native_status::migrate_native_consents_on_disk().err();
          let mut settings = Settings::load();
 +        // This build permits offline play from the player's own local installation.
 +        settings.dev_offline = true;
          startup::after_first_frame(window, startup::cleanup_updates);
          if migration_error.is_some() {
              settings.instance_versions_migrated = false;
-@@ -235,6 +210,7 @@ impl Launcher {
+@@ -238,6 +213,7 @@ impl Launcher {
              sheet_tab: Default::default(),
              look: horizon_theme::glass::Glass::default_look(),
              menu_closed_at: None,
@@ -5739,7 +5741,7 @@ index 633e7d7e66aa228f6683fcc35621c8a9f7ea0090..e44a1a72d6e904ac7b36ae7456105a1e
              wardrobe: None,
              wardrobe_marks: Default::default(),
              wardrobe_reload: false,
-@@ -307,6 +283,8 @@ impl Launcher {
+@@ -311,6 +287,8 @@ impl Launcher {
              keychain: None,
              owner: None,
              owner_screen_open: false,
@@ -5748,7 +5750,7 @@ index 633e7d7e66aa228f6683fcc35621c8a9f7ea0090..e44a1a72d6e904ac7b36ae7456105a1e
              starting_client: None,
              starting_instance: None,
              pre_launch_stop: None,
-@@ -386,6 +364,7 @@ impl Launcher {
+@@ -390,6 +368,7 @@ impl Launcher {
              console: Default::default(),
              aside: while_playing::Aside::new(window.window_handle()),
              shortcuts: Default::default(),
@@ -5756,7 +5758,7 @@ index 633e7d7e66aa228f6683fcc35621c8a9f7ea0090..e44a1a72d6e904ac7b36ae7456105a1e
              side_servers: horizon_launcher::servers::list(),
              sky,
              scene,
-@@ -525,6 +504,7 @@ impl Launcher {
+@@ -538,6 +517,7 @@ impl Launcher {
      pub(crate) fn go(&mut self, page: Page) {
          // The CLI or another window may have changed the accounts: read them again (a small
          // file, once a switch).
@@ -5785,7 +5787,7 @@ index 0f2620bfd51d7dc74250c53fec1e2762a999a50c..fe0ac2ca10475821e47e936ddc1fc19e
  pub mod tailscale;
  pub mod telemetry;
 diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94eae5a7a869 100644
+index 4f6b0c02cbb85d5fb912f491116f3630156a17d2..6c0aa4cbb6f2083f2c0ab200dac72725aaebc74e 100644
 --- a/launcher/src/main.rs
 +++ b/launcher/src/main.rs
 @@ -25,6 +25,7 @@ mod console;
@@ -5804,7 +5806,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94ea
  mod specimen;
  mod sticky;
  mod switch_page;
-@@ -484,6 +486,8 @@ struct Launcher {
+@@ -486,6 +488,8 @@ struct Launcher {
      /// Where the mouse went down to close a menu by pressing outside it, so that the
      /// same press, ending on the menu's own button, doesn't open it again.
      menu_closed_at: Option<Point<Pixels>>,
@@ -5813,7 +5815,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94ea
      /// The Wardrobe page's account and outfit (`wardrobe_page.rs`).
      wardrobe: Option<wardrobe_page::Wardrobe>,
      /// Name tag styles' marks; they outlive the account's `wardrobe`.
-@@ -572,6 +576,10 @@ struct Launcher {
+@@ -575,6 +579,10 @@ struct Launcher {
      owner: Option<bool>,
      /// Play was refused (or Home's Sign in pressed): the owner gate's screen is open.
      owner_screen_open: bool,
@@ -5824,7 +5826,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94ea
      /// The game is waiting for its session (a token renewal), or a Java instance for its files
      /// and Java (`start_java`), before it starts.
      starting_client: Option<String>,
-@@ -726,6 +734,8 @@ struct Launcher {
+@@ -729,6 +737,8 @@ struct Launcher {
      aside: while_playing::Aside,
      /// The selected instance's desktop shortcut (`shortcut_page.rs`).
      shortcuts: shortcut_page::Shortcuts,
@@ -5833,7 +5835,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94ea
      /// The player's servers, for the sidebar until the Servers page has read them.
      side_servers: Vec<horizon_launcher::servers::Entry>,
      /// The pixel art made for this window (`art.rs`), and pictures downloaded by URL.
-@@ -863,6 +873,21 @@ fn main() {
+@@ -866,6 +876,21 @@ fn main() {
  
  /// Whether the click `event` began with the mouse-down that closed a menu at `closed_at`.
  /// A keyboard click never did.
@@ -5855,7 +5857,7 @@ index 671d133c0e6c3b6fff5fd5f6114db9d471b2527c..45a35b5f5466ab63bc7451c22a9b94ea
  fn closed_by_press(closed_at: Option<Point<Pixels>>, event: &ClickEvent) -> bool {
      matches!(event, ClickEvent::Mouse(click) if closed_at == Some(click.down.position))
  }
-@@ -1269,6 +1294,18 @@ mod tests {
+@@ -1272,6 +1297,18 @@ mod tests {
          ));
      }
  
@@ -6147,7 +6149,7 @@ index 0000000000000000000000000000000000000000..8e83e18ed6e8df8835a36433aeb19ac2
 +    fs::remove_dir_all(tmp).unwrap();
 +}
 diff --git a/launcher/src/other_launchers.rs b/launcher/src/other_launchers.rs
-index 4d16a0712198d359c04918321ba66ce0e57a664c..d2b313ffb6b95f70490cd36d665e40d0097d8204 100644
+index 347c0e80987f055c0aa2c7f9a775a5b34d528f87..70bb62ff2480aadd9cfd30a6e2cfaad9d0e57200 100644
 --- a/launcher/src/other_launchers.rs
 +++ b/launcher/src/other_launchers.rs
 @@ -522,6 +522,8 @@ pub fn in_folder(dir: &Path, launcher: Option<&'static str>) -> Vec<Found> {
@@ -6171,10 +6173,10 @@ index 4d16a0712198d359c04918321ba66ce0e57a664c..d2b313ffb6b95f70490cd36d665e40d0
              ATLAUNCHER => found.extend(atlauncher_instances(&dir)),
              _ => {}
 diff --git a/launcher/src/other_launchers/tests.rs b/launcher/src/other_launchers/tests.rs
-index 3b9845122c55cffb598e08274eb681d56431c95f..17efefabbc1fd109f61164be6357b4f3ab78bd73 100644
+index 06add524a944bf9b852e5625462407fba0993c90..e16cbac48ef52f616e523ecbeeb771aebba776cb 100644
 --- a/launcher/src/other_launchers/tests.rs
 +++ b/launcher/src/other_launchers/tests.rs
-@@ -574,3 +574,26 @@ fn copying_an_instance_leaves_its_links_behind() {
+@@ -642,3 +642,26 @@ fn copying_an_instance_leaves_its_links_behind() {
      }
      let _ = fs::remove_dir_all(&root);
  }
