@@ -34,6 +34,7 @@ fn compatible_version(tag: &str) -> Option<&str> {
     }
     Some(version)
 }
+#[cfg(test)]
 fn official_setup_url(version: &str) -> String {
     format!("https://github.com/horizon-rust/horizon/releases/download/launcher%40{version}/horizon-launcher-setup.exe")
 }
@@ -208,6 +209,63 @@ impl Drop for ApplyLock {
         let _ = fs::remove_file(&self.0);
     }
 }
+fn write_and_verify_payload(
+    parent: &Path,
+    unique: &str,
+    expected_sha: &str,
+) -> Result<PathBuf, String> {
+    let temporary = parent.join(format!(".horizon-patcher-{unique}.tmp"));
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .map_err(|e| e.to_string())?;
+    // Decompress into a sibling temporary file, then verify before replacing anything.
+    // The bound prevents corrupt payloads from expanding indefinitely.
+    let written = io::copy(
+        &mut GzDecoder::new(PAYLOAD).take(150 * 1024 * 1024 + 1),
+        &mut f,
+    )
+    .and_then(|n| f.sync_all().map(|_| n));
+    drop(f);
+    if let Err(e) = &written {
+        let _ = fs::remove_file(&temporary);
+        return Err(format!("Could not decompress payload: {e}"));
+    }
+    if written.unwrap() > 150 * 1024 * 1024
+        || hash_file(&temporary).ok().as_deref() != Some(expected_sha)
+    {
+        let _ = fs::remove_file(&temporary);
+        return Err("Payload verification failed; launcher was not modified".into());
+    }
+    Ok(temporary)
+}
+fn write_state(target: &Path, installed_sha: &str, unique: &str) -> Result<(), String> {
+    let d = state_dir(target)?;
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    let record = serde_json::json!({"target":target.to_string_lossy(),"installed_sha256":installed_sha,"build_tag":BUILD_TAG});
+    let temp_state = d.join(format!("state-{unique}.new"));
+    fs::write(
+        &temp_state,
+        serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    let state = d.join("state.json");
+    if state.exists() {
+        fs::remove_file(&state).map_err(|e| e.to_string())?;
+    }
+    fs::rename(temp_state, state).map_err(|e| e.to_string())
+}
+fn unique_suffix() -> Result<String, String> {
+    Ok(format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| e.to_string())?
+            .as_nanos()
+    ))
+}
 fn apply(target: &Path) -> Result<(), String> {
     let target = canonical(target)?;
     let lock_dir = state_dir(&target)?;
@@ -251,38 +309,8 @@ fn apply(target: &Path) -> Result<(), String> {
     }
     is_not_running(&target)?;
     let parent = target.parent().ok_or("Target has no parent")?;
-    let unique = format!(
-        "{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_err(|e| e.to_string())?
-            .as_nanos()
-    );
-    let temporary = parent.join(format!(".horizon-patcher-{unique}.tmp"));
-    let mut f = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temporary)
-        .map_err(|e| e.to_string())?;
-    // Decompress into a sibling temporary file, then verify before replacing anything.
-    // The bound prevents corrupt payloads from expanding indefinitely.
-    let written = io::copy(
-        &mut GzDecoder::new(PAYLOAD).take(150 * 1024 * 1024 + 1),
-        &mut f,
-    )
-    .and_then(|n| f.sync_all().map(|_| n));
-    drop(f);
-    if let Err(e) = &written {
-        let _ = fs::remove_file(&temporary);
-        return Err(format!("Could not decompress payload: {e}"));
-    }
-    if written.unwrap() > 150 * 1024 * 1024
-        || hash_file(&temporary).ok().as_deref() != Some(new.as_str())
-    {
-        let _ = fs::remove_file(&temporary);
-        return Err("Payload verification failed; launcher was not modified".into());
-    }
+    let unique = unique_suffix()?;
+    let temporary = write_and_verify_payload(parent, &unique, &new)?;
     if hash_file(&target)? != old {
         let _ = fs::remove_file(&temporary);
         return Err("Launcher changed during patching; no replacement made".into());
@@ -291,22 +319,106 @@ fn apply(target: &Path) -> Result<(), String> {
         let _ = fs::remove_file(&temporary);
         return Err(e);
     }
-    let d = state_dir(&target)?;
-    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
-    let record = serde_json::json!({"target":target.to_string_lossy(),"installed_sha256":new,"build_tag":BUILD_TAG});
-    let temp_state = d.join(format!("state-{unique}.new"));
-    fs::write(
-        &temp_state,
-        serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    let state = d.join("state.json");
-    if state.exists() {
-        fs::remove_file(&state).map_err(|e| e.to_string())?
-    }
-    fs::rename(temp_state, state).map_err(|e| e.to_string())?;
+    write_state(&target, &new, &unique)?;
     println!("Patched {}", plain_windows_path(&target));
     Ok(())
+}
+#[cfg(windows)]
+fn default_install_path() -> Result<PathBuf, String> {
+    let base = env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA not set")?;
+    Ok(PathBuf::from(base)
+        .join("Programs")
+        .join("Horizon Launcher")
+        .join("horizon-launcher.exe"))
+}
+#[cfg(windows)]
+fn ensure_desktop_shortcut(target: &Path) {
+    let Some(profile) = env::var_os("USERPROFILE") else {
+        return;
+    };
+    let desktop = PathBuf::from(profile).join("Desktop");
+    if !desktop.is_dir() {
+        return;
+    }
+    let link = desktop.join("Horizon Launcher.lnk");
+    if link.exists() {
+        return;
+    }
+    let target_s = plain_windows_path(target);
+    let Some(parent) = target.parent() else {
+        return;
+    };
+    let workdir_s = plain_windows_path(parent);
+    let link_s = plain_windows_path(&link);
+    let script = r#"$ErrorActionPreference='Stop'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:HP_LNK); $s.TargetPath=$env:HP_TARGET; $s.WorkingDirectory=$env:HP_WORKDIR; $s.Save()"#;
+    let _ = ps(
+        script,
+        &[
+            ("HP_LNK", &link_s),
+            ("HP_TARGET", &target_s),
+            ("HP_WORKDIR", &workdir_s),
+        ],
+    );
+}
+#[cfg(windows)]
+fn install_supported() -> Result<PathBuf, String> {
+    let target = install_supported_to(&default_install_path()?)?;
+    ensure_desktop_shortcut(&target);
+    Ok(target)
+}
+// Explicitly installs the verified, embedded patched launcher into `target`,
+// even if no launcher exists yet or a different upstream version is installed.
+#[cfg(any(windows, test))]
+fn install_supported_to(target: &Path) -> Result<PathBuf, String> {
+    let parent = target.parent().ok_or("Target has no parent")?;
+    let name = target.file_name().ok_or("Target has no file name")?;
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let parent_canon = parent.canonicalize().map_err(|e| e.to_string())?;
+    let dest = parent_canon.join(name);
+    let existed = match fs::symlink_metadata(&dest) {
+        Ok(m) => {
+            if !m.is_file() || m.file_type().is_symlink() {
+                return Err("Target must be a regular file, not a symlink".into());
+            }
+            true
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e.to_string()),
+    };
+    if existed {
+        remove_legacy_task(&dest)?;
+    }
+    let lock_dir = state_dir(&dest)?;
+    fs::create_dir_all(&lock_dir).map_err(|e| e.to_string())?;
+    let lock_path = lock_dir.join("apply.lock");
+    OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&lock_path)
+        .map_err(|_| "Another patch may be running or a stale apply.lock needs inspection")?;
+    let _lock = ApplyLock(lock_path);
+    let new = PAYLOAD_SHA.to_lowercase();
+    let unique = unique_suffix()?;
+    if existed {
+        is_not_running(&dest)?;
+        if hash_file(&dest)? == new {
+            write_state(&dest, &new, &unique)?;
+            return Ok(dest);
+        }
+    }
+    let temporary = write_and_verify_payload(&parent_canon, &unique, &new)?;
+    if existed {
+        if let Err(e) = replace_without_backup(&dest, &temporary) {
+            let _ = fs::remove_file(&temporary);
+            return Err(e);
+        }
+    } else if let Err(e) = fs::rename(&temporary, &dest) {
+        let _ = fs::remove_file(&temporary);
+        return Err(e.to_string());
+    }
+    let final_path = canonical(&dest)?;
+    write_state(&final_path, &new, &unique)?;
+    Ok(final_path)
 }
 fn scan_dir(
     dir: &Path,
@@ -683,6 +795,53 @@ mod tests {
         assert!(html.len() < 2 * 1024 * 1024);
         assert!(html.contains("Content-Security-Policy"));
         assert!(!html.contains("cdn.tailwindcss.com"));
+    }
+    #[test]
+    fn install_supported_installs_fresh_and_replaces_other_version() {
+        let old_local = env::var_os("LOCALAPPDATA");
+        let base = env::temp_dir().join(format!(
+            "horizon-patcher-install-supported-{}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&base);
+        let local = base.join("local");
+        fs::create_dir_all(&local).unwrap();
+        env::set_var("LOCALAPPDATA", &local);
+
+        let target = base.join("Horizon Launcher").join("horizon-launcher.exe");
+        let installed = install_supported_to(&target).unwrap();
+        assert_eq!(
+            hash_file(&installed).unwrap(),
+            PAYLOAD_SHA.to_lowercase()
+        );
+        let saved = state(&installed).expect("state.json must be written");
+        assert_eq!(saved["installed_sha256"].as_str(), Some(PAYLOAD_SHA.to_lowercase().as_str()));
+        assert_eq!(saved["build_tag"].as_str(), Some(BUILD_TAG));
+
+        // Simulate a newer/different official launcher already installed.
+        fs::write(&installed, b"different upstream version").unwrap();
+        let replaced = install_supported_to(&target).unwrap();
+        assert_eq!(
+            hash_file(&replaced).unwrap(),
+            PAYLOAD_SHA.to_lowercase()
+        );
+        let leftovers: Vec<_> = fs::read_dir(replaced.parent().unwrap())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(leftovers, [std::ffi::OsString::from("horizon-launcher.exe")]);
+
+        // Re-running when already matching keeps state valid.
+        let again = install_supported_to(&target).unwrap();
+        assert_eq!(hash_file(&again).unwrap(), PAYLOAD_SHA.to_lowercase());
+
+        if let Some(prev) = old_local {
+            env::set_var("LOCALAPPDATA", prev);
+        } else {
+            env::remove_var("LOCALAPPDATA");
+        }
+        let _ = fs::remove_dir_all(&base);
     }
     #[test]
     fn computes_sha256() {
