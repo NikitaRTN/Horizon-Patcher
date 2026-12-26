@@ -4602,7 +4602,7 @@ index 0073ce07fd07166ff6e16a981a4e12679bbe201c..db65253e326698cf7f5ace7cb4d53749
                          }),
                      ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..895d696f29f1a5758c8d1875d1b2919fb3119cb2 100644
+index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c73d36ecd1 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -141,8 +141,33 @@ enum AccountCmd {
@@ -4819,6 +4819,14 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..895d696f29f1a5758c8d1875d1b2919f
          }
      }
      Ok(())
+@@ -4158,6 +4289,7 @@ mod tests {
+                         pack,
+                         joining: None,
+                         quick_play: Some(("--world", "Fixture world".into())),
++                        offline_without_owner: false,
+                     },
+                     Ok(Some(account::GameSession::default())),
+                     &mut found,
 diff --git a/launcher/src/collection.rs b/launcher/src/collection.rs
 index 1da72957eb4810161eb481869cef611ae58ba10f..37a724efe6a4bd5abb81c80854ebac8a8ef4d7d0 100644
 --- a/launcher/src/collection.rs
