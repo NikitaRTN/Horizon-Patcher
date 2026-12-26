@@ -2,7 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
-from prune_translations import REMOVED, prune
+from prune_translations import ALREADY_ABSENT_IN_EN, REMOVED, prune
 
 
 class PruneTranslationsTests(unittest.TestCase):
@@ -14,6 +14,15 @@ class PruneTranslationsTests(unittest.TestCase):
             path.write_text(json.dumps(table), encoding='utf-8')
             self.assertEqual(prune(Path(folder)), 1)
             self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'Settings': 'settings translation'})
+
+    def test_en_json_allows_keys_already_removed_upstream(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'en.json'
+            table = {key: key for key in (REMOVED - ALREADY_ABSENT_IN_EN)}
+            table['Settings'] = 'Settings'
+            path.write_text(json.dumps(table), encoding='utf-8')
+            self.assertEqual(prune(Path(folder)), 1)
+            self.assertEqual(json.loads(path.read_text(encoding='utf-8')), {'Settings': 'Settings'})
 
     def test_missing_key_does_not_modify_any_file(self):
         with tempfile.TemporaryDirectory() as folder:
