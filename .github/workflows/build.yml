@@ -67,18 +67,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      # sccache is enabled on main/release runs and trusted same-repository PRs;
-      # fork PRs never read or write this cache.
-      - name: Start sccache compiler cache
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-      - name: Route Rust compilation through sccache
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        shell: bash
-        run: |
-          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
-          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
-          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
       - name: Install Linux libraries for GPUI and gilrs tests
         shell: bash
         run: |
@@ -99,6 +87,13 @@ jobs:
           python3 tests/prune_translations.py upstream/launcher/lang
           pwsh -NoProfile -File ./tests/no-launcher-patcher-ui.ps1 -Source upstream/launcher/src
           pwsh -NoProfile -File ./tests/no-partner.ps1 -Source upstream/launcher/src
+      - name: Restore Cargo dependency cache (Linux tests)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: upstream/launcher -> target
+          shared-key: launcher-linux-tests
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST HORIZON_MSA_CLIENT_ID
+          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
       - name: Run launcher test suite (debug profile, scratch home)
         working-directory: upstream/launcher
         shell: bash
@@ -157,26 +152,22 @@ jobs:
       PATCHER_BUILD_TAG: ${{ needs.prepare.outputs.release_tag }}
       HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
       HORIZON_TELEMETRY_URL: 'off'
-      RUSTFLAGS: '-C target-feature=+crt-static'
-      CARGO_PROFILE_RELEASE_LTO: 'false'
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      # Link statically against CRT and use rustup's bundled rust-lld for faster linking.
+      RUSTFLAGS: '-C target-feature=+crt-static -C linker=rust-lld'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      # sccache is enabled on main/release runs and trusted same-repository PRs;
-      # fork PRs never read or write this cache.
-      - name: Start sccache compiler cache
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-      - name: Route Rust compilation through sccache
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      - name: Exclude build directories from Windows Defender
         shell: pwsh
         run: |
-          "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
-          "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
-          "CARGO_INCREMENTAL=0" >> $env:GITHUB_ENV
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE, "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup"
+            Write-Host 'Excluded workspace, .cargo, and .rustup from Windows Defender'
+          } catch {
+            Write-Host "Skipping Defender exclusion: $_"
+          }
       - name: Fetch source and official assets
         id: fetch
         shell: pwsh
@@ -219,10 +210,10 @@ jobs:
         id: launcher-key
         shell: pwsh
         run: |
-          $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:HORIZON_MSA_CLIENT_ID`n$env:HORIZON_TELEMETRY_URL`n$env:RUSTFLAGS`n$env:CARGO_PROFILE_RELEASE_LTO`n$env:CARGO_PROFILE_RELEASE_CODEGEN_UNITS")
+          $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:HORIZON_MSA_CLIENT_ID`n$env:HORIZON_TELEMETRY_URL`n$env:RUSTFLAGS")
           $sha = [Security.Cryptography.SHA256]::Create()
           $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
-          "cache_key=launcher-win-v4-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'patches/translations.json', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/apply_translations.py', 'tests/test_apply_translations.py', 'tests/prune_translations.py', 'tests/test_prune_translations.py', 'tests/no-launcher-patcher-ui.ps1', 'tests/no-partner.ps1') }}-$key" >> $env:GITHUB_OUTPUT
+          "cache_key=launcher-win-v5-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'patches/translations.json', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/apply_translations.py', 'tests/test_apply_translations.py', 'tests/prune_translations.py', 'tests/test_prune_translations.py', 'tests/no-launcher-patcher-ui.ps1', 'tests/no-partner.ps1') }}-$key" >> $env:GITHUB_OUTPUT
       - name: Test verified PR artifact rules
         shell: pwsh
         run: |
@@ -246,11 +237,12 @@ jobs:
           key: ${{ steps.launcher-key.outputs.cache_key }}
           # Saved by `build` on ubuntu-latest only after test-launcher and build-launcher succeed.
           enableCrossOsArchive: true
-      - name: Restore Cargo dependency cache
+      - name: Restore Cargo dependency cache (launcher release)
         if: steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: upstream/launcher -> target
+          shared-key: launcher-win-release
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST HORIZON_MSA_CLIENT_ID
           save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true' }}
       - name: Build launcher binary
@@ -276,6 +268,13 @@ jobs:
           "PATCH_PAYLOAD_SHA256=$sha" >> $env:GITHUB_ENV
           "UNCOMPRESSED_PAYLOAD=$payload" >> $env:GITHUB_ENV
           Write-Host "Compressed launcher: $((Get-Item $payload).Length) -> $((Get-Item $compressed).Length) bytes"
+      - name: Restore Cargo dependency cache (patcher)
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: . -> target
+          shared-key: patcher-win-release
+          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
+          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
       - name: Test and build the portable patcher
         shell: pwsh
         run: |
