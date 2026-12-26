@@ -45,6 +45,19 @@ Microsoft-вход не обязателен. Для его работы в со
 
 Нужны Rust, Git, Windows SDK и официальные исходники соответствующего релиза. Workflow является описанием полного процесса. `PATCH_PAYLOAD` — путь к gzip-файлу собранного лаунчера; `PATCH_PAYLOAD_SHA256` — SHA-256 несжатого EXE; `OFFICIAL_SHA256` — хэш официального EXE; `PATCHER_BUILD_TAG` — тег публикуемого релиза. В тестах используются временные фиктивные файлы; реальные лаунчеры и аккаунты не нужны. После первой успешной сборки проверенный лаунчер кэшируется; при неизменных исходниках и настройках повторные сборки быстрее. Для нового upstream или изменённого патча нужна полная сборка.
 
+### Как легко править патч
+
+`patches/privacy.patch` хранит только изменения кода (без переводов и документации), а переводы лежат отдельно в `patches/translations.json` и применяются как JSON-словари — обновления переводов в upstream больше не вызывают конфликтов:
+
+```powershell
+python tools/patch_tool.py status
+python tools/patch_tool.py checkout ../horizon-upstream --latest
+# отредактируйте нужные .rs-файлы в ../horizon-upstream
+python tools/patch_tool.py export ../horizon-upstream
+```
+
+`export` сам обновляет `patches/privacy.base` и `patches/privacy.patch` (только код, чистый LF UTF-8) и прогоняет все локальные проверки.
+
 MIT: см. `LICENSE` и уведомления проекта Horizon. Исходный патч основан на `horizon-rust/horizon`, распространяемом под MIT.
 
 ### Офлайн-запуск Java и Fabric
