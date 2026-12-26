@@ -14,6 +14,7 @@ enum Message {
     Ipc(String),
     Scanned(Vec<PathBuf>),
     Installed(Result<(), String>),
+    SupportedInstalled(Result<PathBuf, String>),
     SmokeTimeout,
 }
 
@@ -42,6 +43,11 @@ fn install(proxy: EventLoopProxy<Message>, target: PathBuf) {
             crate::apply(&p)
         });
         let _ = proxy.send_event(Message::Installed(result));
+    });
+}
+fn install_supported(proxy: EventLoopProxy<Message>) {
+    thread::spawn(move || {
+        let _ = proxy.send_event(Message::SupportedInstalled(crate::install_supported()));
     });
 }
 pub fn run(smoke: bool) -> Result<(), String> {
@@ -110,6 +116,36 @@ pub fn run(smoke: bool) -> Result<(), String> {
                     Err(error) => post(&webview, serde_json::json!({"type":"installed", "ok":false, "error":friendly_error(&error)})),
                 }
             }
+            Event::UserEvent(Message::SupportedInstalled(result)) => {
+                busy = false;
+                match result {
+                    Ok(path) => {
+                        let selected = paths
+                            .iter()
+                            .position(|p| p == &path)
+                            .unwrap_or_else(|| {
+                                paths.push(path.clone());
+                                paths.len() - 1
+                            });
+                        let files: Vec<_> =
+                            paths.iter().map(|p| crate::plain_windows_path(p)).collect();
+                        post(
+                            &webview,
+                            serde_json::json!({
+                                "type": "supported_installed",
+                                "ok": true,
+                                "files": files,
+                                "selected": selected,
+                                "path": crate::plain_windows_path(&path),
+                            }),
+                        );
+                    }
+                    Err(error) => post(
+                        &webview,
+                        serde_json::json!({"type":"installed", "ok":false, "error":friendly_error(&error)}),
+                    ),
+                }
+            }
             Event::UserEvent(Message::Ipc(raw)) => {
                 if raw.len() > 1024 { return; }
                 let Ok(message) = serde_json::from_str::<serde_json::Value>(&raw) else { return; };
@@ -132,10 +168,10 @@ pub fn run(smoke: bool) -> Result<(), String> {
                     }
                     "download" if smoke => { smoke_download=true; }
                     "smoke_report" if smoke => { smoke_ok=smoke_download && message.get("ok").and_then(|v|v.as_bool())==Some(true); *flow=ControlFlow::Exit; }
-                    "download" => {
-                        if let Some(version) = crate::compatible_version(crate::BUILD_TAG) {
-                            if let Err(e) = open::that(crate::official_setup_url(version)) { post(&webview, serde_json::json!({"type":"error", "error":format!("Не удалось открыть ссылку: {e}")})); }
-                        }
+                    "download" if !busy => {
+                        busy = true;
+                        post(&webview, serde_json::json!({"type":"busy", "kind":"download"}));
+                        install_supported(proxy.clone());
                     }
                     "minimize" => window.set_minimized(true),
                     "maximize" => window.set_maximized(!window.is_maximized()),
