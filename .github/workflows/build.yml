@@ -15,191 +15,322 @@ permissions:
   contents: read
   actions: read
   pull-requests: read
+
 jobs:
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 90
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
+      upstream_tag: ${{ steps.prepare.outputs.upstream_tag }}
+      launcher_version: ${{ steps.prepare.outputs.launcher_version }}
       release_tag: ${{ steps.prepare.outputs.release_tag }}
       publish: ${{ steps.prepare.outputs.publish }}
     env:
       GH_TOKEN: ${{ github.token }}
-      RUSTFLAGS: '-C target-feature=+crt-static'
+    steps:
+      - name: Find official release and skip existing build
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=$(gh release list --repo horizon-rust/horizon --limit 100 --json tagName,isDraft,isPrerelease \
+            | jq -r '[.[] | select((.isDraft | not) and (.isPrerelease | not) and (.tagName | test("^launcher@[0-9]+\\.[0-9]+\\.[0-9]+$")))] | .[0].tagName // empty')
+          if [[ -z "$tag" ]]; then
+            echo "::error::No official launcher release found"
+            exit 1
+          fi
+          version="${tag#launcher@}"
+          build_tag="patcher-${version}-${GITHUB_SHA:0:8}"
+          echo "upstream_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "launcher_version=$version" >> "$GITHUB_OUTPUT"
+          echo "release_tag=$build_tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$build_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Cross-compile the patched Windows x64 horizon-launcher.exe on ubuntu-latest using
+  # cargo-xwin + clang-cl + lld-link + sccache (avoids NTFS/Defender overhead and
+  # parallelizes codegen across cores with lto=false, codegen-units=16).
+  build-launcher:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      upstream_commit: ${{ steps.fetch.outputs.upstream_commit }}
+      official_sha256: ${{ steps.verify.outputs.official_sha256 }}
+      launcher_key: ${{ steps.launcher-key.outputs.cache_key }}
+      reused: ${{ steps.pr-reuse.outputs.reused }}
+      cache_hit: ${{ steps.launcher-cache.outputs.cache-hit }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
+      HORIZON_LAUNCHER_TAG: ${{ needs.prepare.outputs.upstream_tag }}
+      HORIZON_LAUNCHER_VERSION: ${{ needs.prepare.outputs.launcher_version }}
       HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
       HORIZON_TELEMETRY_URL: 'off'
+      RUSTFLAGS: '-C target-feature=+crt-static'
+      CARGO_PROFILE_RELEASE_LTO: 'false'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - name: Find official release and skip existing build
-        id: prepare
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $releases = gh release list --repo horizon-rust/horizon --limit 100 --json tagName,isDraft,isPrerelease | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to list upstream releases' }
-          $selected = $releases | Where-Object { -not $_.isDraft -and -not $_.isPrerelease -and $_.tagName -match '^launcher@[0-9]+\.[0-9]+\.[0-9]+$' } | Select-Object -First 1
-          if (-not $selected) { throw 'No official launcher release found' }
-          $tag = $selected.tagName
-          $version = $tag.Substring('launcher@'.Length)
-          $buildTag = 'patcher-' + $version + '-' + $env:GITHUB_SHA.Substring(0,8)
-          "UPSTREAM_TAG=$tag" >> $env:GITHUB_ENV
-          "HORIZON_LAUNCHER_TAG=$tag" >> $env:GITHUB_ENV
-          "HORIZON_LAUNCHER_VERSION=$version" >> $env:GITHUB_ENV
-          "PATCHER_BUILD_TAG=$buildTag" >> $env:GITHUB_ENV
-          "release_tag=$buildTag" >> $env:GITHUB_OUTPUT
-          gh release view $buildTag --repo $env:GITHUB_REPOSITORY 2>$null | Out-Null
-          if ($LASTEXITCODE -eq 0) { 'publish=false' >> $env:GITHUB_OUTPUT } else { 'publish=true' >> $env:GITHUB_OUTPUT }
-          $global:LASTEXITCODE = 0
-      # sccache keys compiled objects by content, so a new upstream release only
-      # recompiles what actually changed instead of the whole launcher from
-      # scratch. Enabled on main/release runs and trusted same-repository PRs;
-      # fork PRs never read or write this cache.
+        with:
+          targets: x86_64-pc-windows-msvc
       - name: Start sccache compiler cache
-        if: steps.prepare.outputs.publish == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
         uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
       - name: Route Rust compilation through sccache
-        if: steps.prepare.outputs.publish == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        shell: pwsh
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
         run: |
-          "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
-          "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
-          "CARGO_INCREMENTAL=0" >> $env:GITHUB_ENV
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
       - name: Fetch source and official assets
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
+        id: fetch
+        shell: bash
         run: |
-          git -c core.autocrlf=false clone --depth 1 --branch $env:UPSTREAM_TAG https://github.com/horizon-rust/horizon.git upstream
-          if ($LASTEXITCODE -ne 0) { throw 'Official source download failed' }
-          "UPSTREAM_COMMIT=$(git -C upstream rev-parse HEAD)" >> $env:GITHUB_ENV
-          New-Item -ItemType Directory release-assets | Out-Null
-          gh release download $env:UPSTREAM_TAG --repo horizon-rust/horizon --dir release-assets
-          if ($LASTEXITCODE -ne 0) { throw 'Official release asset download failed' }
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/horizon-rust/horizon.git upstream
+          commit=$(git -C upstream rev-parse HEAD)
+          echo "UPSTREAM_COMMIT=$commit" >> "$GITHUB_ENV"
+          echo "upstream_commit=$commit" >> "$GITHUB_OUTPUT"
+          mkdir -p release-assets
+          gh release download "$UPSTREAM_TAG" --repo horizon-rust/horizon --dir release-assets
       - name: Verify upstream signature and archive hashes
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
+        id: verify
+        shell: bash
         run: |
-          $dir = (Resolve-Path release-assets).Path
-          cargo run --release --locked --manifest-path upstream/Cargo.toml -p horizon-release-sign -- verify --tag $env:UPSTREAM_TAG $dir
-          if ($LASTEXITCODE -ne 0) { throw 'Upstream signature or checksum verification failed' }
-          Expand-Archive release-assets/horizon-launcher-windows-x64.zip -DestinationPath official
-          $sha = (Get-FileHash official/horizon-launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          # The download button promises this exact installer's installed EXE is patchable.
-          $setupSha = (Get-FileHash release-assets/horizon-launcher-setup.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($setupSha -ne $sha) { throw 'Official setup differs from verified x64 launcher; manual review required' }
-          "OFFICIAL_SHA256=$sha" >> $env:GITHUB_ENV
-      - name: Apply source patch safely
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
+          set -euo pipefail
+          dir=$(realpath release-assets)
+          cargo run --release --locked --manifest-path upstream/Cargo.toml -p horizon-release-sign -- verify --tag "$UPSTREAM_TAG" "$dir"
+          mkdir -p official
+          unzip -q release-assets/horizon-launcher-windows-x64.zip -d official
+          sha=$(sha256sum official/horizon-launcher.exe | awk '{print $1}')
+          setup_sha=$(sha256sum release-assets/horizon-launcher-setup.exe | awk '{print $1}')
+          if [[ "$setup_sha" != "$sha" ]]; then
+            echo "::error::Official setup differs from verified x64 launcher; manual review required"
+            exit 1
+          fi
+          echo "OFFICIAL_SHA256=$sha" >> "$GITHUB_ENV"
+          echo "official_sha256=$sha" >> "$GITHUB_OUTPUT"
+      - name: Apply code-only patch, translations, and safety guards
+        shell: bash
         run: |
-          python -m unittest discover -s tests -p test_apply_patch.py -v
-          if ($LASTEXITCODE -ne 0) { throw 'Patch adaptation tests failed' }
-          $base = (Get-Content patches/privacy.base -Raw).Trim()
-          python tests/apply_patch.py upstream patches/privacy.patch $base
-          if ($LASTEXITCODE -ne 0) { throw 'Automatic patch adaptation failed: manual review required' }
-      - name: Validate and update translations for the privacy patch
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
-        run: |
-          python -m unittest discover -s tests -p test_apply_translations.py -v
-          if ($LASTEXITCODE -ne 0) { throw 'Translation apply script tests failed' }
-          python tests/apply_translations.py upstream/launcher/lang patches/translations.json
-          if ($LASTEXITCODE -ne 0) { throw 'Could not apply privacy translations safely' }
-          python -m unittest discover -s tests -p test_prune_translations.py -v
-          if ($LASTEXITCODE -ne 0) { throw 'Translation script tests failed' }
-          python tests/prune_translations.py upstream/launcher/lang
-          if ($LASTEXITCODE -ne 0) { throw 'Could not update translations safely' }
-      - name: Check patcher controls stay outside the launcher
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
-        run: ./tests/no-launcher-patcher-ui.ps1 -Source upstream/launcher/src
-      - name: Check partner banners are absent
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
-        run: ./tests/no-partner.ps1 -Source upstream/launcher/src
+          set -euo pipefail
+          python3 -m unittest discover -s tests -p test_apply_patch.py -v
+          base=$(tr -d '\r\n' < patches/privacy.base)
+          python3 tests/apply_patch.py upstream patches/privacy.patch "$base"
+          python3 -m unittest discover -s tests -p test_apply_translations.py -v
+          python3 tests/apply_translations.py upstream/launcher/lang patches/translations.json
+          python3 -m unittest discover -s tests -p test_prune_translations.py -v
+          python3 tests/prune_translations.py upstream/launcher/lang
+          pwsh -NoProfile -File ./tests/no-launcher-patcher-ui.ps1 -Source upstream/launcher/src
+          pwsh -NoProfile -File ./tests/no-partner.ps1 -Source upstream/launcher/src
       - name: Compute launcher cache key
-        if: steps.prepare.outputs.publish == 'true'
         id: launcher-key
-        shell: pwsh
-        env:
-          LAUNCHER_LTO: 'false'
-          LAUNCHER_CODEGEN_UNITS: '16'
+        shell: bash
         run: |
-          $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:HORIZON_MSA_CLIENT_ID`n$env:RUSTFLAGS`n$env:LAUNCHER_LTO`n$env:LAUNCHER_CODEGEN_UNITS")
-          $sha = [Security.Cryptography.SHA256]::Create()
-          $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
-          "hash=$key" >> $env:GITHUB_OUTPUT
-          "cache_key=launcher-v3-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'patches/translations.json', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/apply_translations.py', 'tests/prune_translations.py') }}-$key" >> $env:GITHUB_OUTPUT
+          set -euo pipefail
+          env_key=$(printf '%s\n%s\n%s\n%s\n%s\n%s' \
+            "$(rustc -Vv)" "$HORIZON_MSA_CLIENT_ID" "$RUSTFLAGS" \
+            "$CARGO_PROFILE_RELEASE_LTO" "$CARGO_PROFILE_RELEASE_CODEGEN_UNITS" "cargo-xwin" \
+            | sha256sum | awk '{print $1}')
+          files_hash=$(sha256sum patches/privacy.patch patches/privacy.base patches/translations.json \
+            tests/apply_patch.py tests/test_apply_patch.py tests/apply_translations.py tests/prune_translations.py \
+            | sha256sum | awk '{print $1}')
+          echo "cache_key=launcher-xwin-v1-${UPSTREAM_COMMIT}-${OFFICIAL_SHA256}-${files_hash}-${env_key}" >> "$GITHUB_OUTPUT"
       - name: Test verified PR artifact rules
-        if: steps.prepare.outputs.publish == 'true'
-        shell: pwsh
-        run: |
-          python -m unittest discover -s tests -p test_reuse_pr_build.py -v
-          if ($LASTEXITCODE -ne 0) { throw 'PR artifact validation tests failed' }
+        shell: bash
+        run: python3 -m unittest discover -s tests -p test_reuse_pr_build.py -v
       - name: Reuse verified PR launcher after merge
-        if: steps.prepare.outputs.publish == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         id: pr-reuse
-        shell: pwsh
+        shell: bash
         env:
           LAUNCHER_CACHE_KEY: ${{ steps.launcher-key.outputs.cache_key }}
-        run: |
-          python tests/reuse_pr_build.py reuse
-          if ($LASTEXITCODE -ne 0) { throw 'PR artifact selection failed unexpectedly' }
+        run: python3 tests/reuse_pr_build.py reuse
       - name: Restore tested launcher cache
-        if: steps.prepare.outputs.publish == 'true' && steps.pr-reuse.outputs.reused != 'true'
+        if: steps.pr-reuse.outputs.reused != 'true'
         id: launcher-cache
         uses: actions/cache/restore@v4
         with:
           path: cached-launcher/horizon-launcher.exe
           key: ${{ steps.launcher-key.outputs.cache_key }}
-      # Cache compiled third-party/path dependencies independently of the exact
-      # launcher payload. A changed patch still rebuilds and runs all tests.
-      # PRs may read trusted main caches but never populate main's cache.
-      - name: Restore Cargo dependency cache
-        if: steps.prepare.outputs.publish == 'true' && steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: upstream/launcher -> target
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST HORIZON_MSA_CLIENT_ID
-          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.launcher-cache.outputs.cache-hit != 'true' }}
-      - name: Test and build launcher
-        if: steps.prepare.outputs.publish == 'true' && steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
-        working-directory: upstream/launcher
-        shell: pwsh
-        env:
-          # Match upstream's [profile.fast] codegen settings: keeps opt-level=3 while
-          # avoiding single-threaded thin-LTO across all test binaries and the launcher.
-          CARGO_PROFILE_RELEASE_LTO: 'false'
-          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+      - name: Install Linux cross-compile toolchain (clang, lld, nasm, cargo-xwin)
+        if: steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
+        shell: bash
         run: |
-          # Run every launcher test target once, as upstream does. Separate Cargo
-          # invocations can recompile unchanged crates repeatedly on Windows.
-          # Check the output too: Cargo succeeds if a required test disappears.
-          $requiredTests = @(
-            'elyprism_windows_instances_are_discovered',
-            'the_developer_option_plays_offline_names_without_an_owner',
-            'offline_player_has_stable_vanilla_identity',
-            'saving_keeps_offline_selection_and_skins_during_late_renewal',
-            'offline_import_copies_only_verified_existing_files',
-            'offline_java_uses_legacy_user_type',
-            'mojang_downloads_only_for_an_owner',
-            'the_cli_requires_a_prepared_version_for_offline_play',
-            'the_mcp_server_requires_a_prepared_version_for_offline_play'
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld llvm cmake ninja-build nasm
+      - name: Install prebuilt cargo-xwin
+        if: steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
+        uses: taiki-e/install-action@cargo-xwin
+      - name: Cache xwin Windows SDK
+        if: steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/cargo-xwin
+          key: xwin-sdk-v1-x86_64-pc-windows-msvc
+      - name: Cross-compile Windows x64 horizon-launcher.exe
+        if: steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
+        working-directory: upstream/launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo xwin build --release --locked --target x86_64-pc-windows-msvc --bin horizon-launcher
+          python3 ../tools/check_pe_arch.py x64 target/x86_64-pc-windows-msvc/release/horizon-launcher.exe
+          python3 ../tools/check_imports.py target/x86_64-pc-windows-msvc/release/horizon-launcher.exe
+          mkdir -p ../../cached-launcher
+          cp target/x86_64-pc-windows-msvc/release/horizon-launcher.exe ../../cached-launcher/horizon-launcher.exe
+      - name: Save tested launcher cache
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.launcher-cache.outputs.cache-hit != 'true' && steps.pr-reuse.outputs.reused != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: cached-launcher/horizon-launcher.exe
+          key: ${{ steps.launcher-key.outputs.cache_key }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-launcher
+          path: official/horizon-launcher.exe
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: built-launcher
+          path: cached-launcher/horizon-launcher.exe
+          if-no-files-found: error
+          retention-days: 1
+
+  # Run the full launcher test suite in parallel on ubuntu-latest (debug profile + sccache)
+  # so tests never block or force a feature-unification rebuild of the Windows release binary.
+  test-launcher:
+    needs: prepare
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
+      HORIZON_TELEMETRY_URL: 'off'
+      HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Start sccache compiler cache
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Route Rust compilation through sccache
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        shell: bash
+        run: |
+          echo "RUSTC_WRAPPER=sccache" >> "$GITHUB_ENV"
+          echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+          echo "CARGO_INCREMENTAL=0" >> "$GITHUB_ENV"
+      - name: Install Linux libraries for GPUI and gilrs tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev libasound2-dev libudev-dev
+      - name: Fetch upstream source and apply patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/horizon-rust/horizon.git upstream
+          base=$(tr -d '\r\n' < patches/privacy.base)
+          python3 tests/apply_patch.py upstream patches/privacy.patch "$base"
+          python3 tests/apply_translations.py upstream/launcher/lang patches/translations.json
+          python3 tests/prune_translations.py upstream/launcher/lang
+      - name: Run launcher test suite (debug profile, scratch home)
+        working-directory: upstream/launcher
+        shell: bash
+        run: |
+          set -euo pipefail
+          scratch=$(mktemp -d -t horizon-launcher-tests-XXXXXX)
+          trap 'rm -rf "$scratch"' EXIT
+          export HORIZON_LAUNCHER_HOME="$scratch/launcher"
+          export HORIZON_HOME="$scratch/game"
+          export HORIZON_LAUNCHER_LOCATION_FILE="$scratch/location.json"
+          export XDG_DATA_HOME="$scratch/data"
+          export XDG_CONFIG_HOME="$scratch/config"
+          export HORIZON_LAUNCHER_TRASH="$scratch/trash"
+          export HORIZON_LAUNCHER_CLIPBOARD="$scratch/clipboard"
+          export HORIZON_LAUNCHER_DESKTOP="$scratch/desktop"
+          export HORIZON_LAUNCHER_NO_SELF_UPDATE=1 HORIZON_NO_AUDIO=1
+          required=(
+            elyprism_windows_instances_are_discovered
+            freesm_windows_instances_are_discovered
+            the_developer_option_plays_offline_names_without_an_owner
+            offline_player_has_stable_vanilla_identity
+            saving_keeps_offline_selection_and_skins_during_late_renewal
+            offline_import_copies_only_verified_existing_files
+            offline_java_uses_legacy_user_type
+            mojang_downloads_only_for_an_owner
+            the_cli_requires_a_prepared_version_for_offline_play
+            the_mcp_server_requires_a_prepared_version_for_offline_play
           )
-          cargo test --release --locked --no-fail-fast --lib --bins --tests -- --color never | Tee-Object -Variable testOutput
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher test suite failed' }
-          foreach ($test in $requiredTests) {
-            $pattern = '^test\s+(?:[^\s]*::)?' + [regex]::Escape($test) + '\s+\.\.\.\s+ok\s*$'
-            $found = @($testOutput | Where-Object { $_ -match $pattern })
-            if ($found.Count -lt 1) { throw "Required test $test did not run successfully" }
-          }
-          cargo build --release --locked --bin horizon-launcher
-          if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
-          New-Item -ItemType Directory -Force ../../cached-launcher | Out-Null
-          Copy-Item target/release/horizon-launcher.exe ../../cached-launcher/horizon-launcher.exe
+          output=$(mktemp)
+          trap 'rm -rf "$scratch" "$output"' EXIT
+          cargo test --locked --no-fail-fast --lib --bins --tests -- --color never | tee "$output"
+          for test in "${required[@]}"; do
+            if ! grep -Eq "^test ([^[:space:]]*::)?${test} \.\.\. ok$" "$output"; then
+              echo "::error::Required test $test did not run successfully"
+              exit 1
+            fi
+          done
+
+  # Job name stays `build` to satisfy main branch protection.
+  build:
+    needs: [prepare, build-launcher, test-launcher]
+    if: always() && needs.prepare.result == 'success' && (needs.prepare.outputs.publish != 'true' || (needs.build-launcher.result == 'success' && needs.test-launcher.result == 'success'))
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUSTFLAGS: '-C target-feature=+crt-static'
+      HORIZON_LAUNCHER_VERSION: ${{ needs.prepare.outputs.launcher_version }}
+      PATCHER_BUILD_TAG: ${{ needs.prepare.outputs.release_tag }}
+      UPSTREAM_COMMIT: ${{ needs.build-launcher.outputs.upstream_commit }}
+      OFFICIAL_SHA256: ${{ needs.build-launcher.outputs.official_sha256 }}
+      LAUNCHER_CACHE_KEY: ${{ needs.build-launcher.outputs.launcher_key }}
+    steps:
+      - uses: actions/checkout@v4
+        if: needs.prepare.outputs.publish == 'true'
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        if: needs.prepare.outputs.publish == 'true'
+      - name: Start sccache compiler cache
+        if: needs.prepare.outputs.publish == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Route Rust compilation through sccache
+        if: needs.prepare.outputs.publish == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        shell: pwsh
+        run: |
+          "RUSTC_WRAPPER=sccache" >> $env:GITHUB_ENV
+          "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
+          "CARGO_INCREMENTAL=0" >> $env:GITHUB_ENV
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.publish == 'true'
+        with:
+          name: official-launcher
+          path: official
+      - uses: actions/download-artifact@v4
+        if: needs.prepare.outputs.publish == 'true'
+        with:
+          name: built-launcher
+          path: cached-launcher
       - name: Select verified launcher payload
-        if: steps.prepare.outputs.publish == 'true'
+        if: needs.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
           $payload = (Resolve-Path cached-launcher/horizon-launcher.exe).Path
@@ -214,7 +345,7 @@ jobs:
           "UNCOMPRESSED_PAYLOAD=$payload" >> $env:GITHUB_ENV
           Write-Host "Compressed launcher: $((Get-Item $payload).Length) -> $((Get-Item $compressed).Length) bytes"
       - name: Test and build the portable patcher
-        if: steps.prepare.outputs.publish == 'true'
+        if: needs.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
           cargo test --locked
@@ -224,7 +355,7 @@ jobs:
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/horizon-patcher.exe dist/HorizonPatcher.exe
       - name: Smoke test safe replacement with temporary fixtures
-        if: steps.prepare.outputs.publish == 'true'
+        if: needs.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
           New-Item -ItemType Directory test-home, test-install | Out-Null
@@ -244,7 +375,7 @@ jobs:
           $unexpected = @(Get-ChildItem test-install -File | Where-Object { $_.Name -ne 'horizon-launcher.exe' -and $_.Name -ne 'unknown.exe' })
           if ($unexpected.Count -ne 0) { throw 'Patching left unexpected files alongside the launcher' }
       - name: Verify GUI subsystem and removal of old scheduled tasks
-        if: steps.prepare.outputs.publish == 'true'
+        if: needs.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
           $exe = (Resolve-Path dist/HorizonPatcher.exe).Path
@@ -254,24 +385,14 @@ jobs:
           ./tests/scheduler-migration.ps1 -Patcher $exe -Official (Resolve-Path official/horizon-launcher.exe).Path
           ./tests/startup-update.ps1
           ./tests/gui-compatibility.ps1 -Patcher $exe
-      - name: Save tested launcher cache
-        if: steps.prepare.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.launcher-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: cached-launcher/horizon-launcher.exe
-          key: ${{ steps.launcher-key.outputs.cache_key }}
-      # Upload only after the entire build and smoke-test sequence passes. Fork PR artifacts
-      # are never eligible for a privileged main/release run.
       - name: Describe tested same-repository PR launcher
-        if: steps.prepare.outputs.publish == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: needs.prepare.outputs.publish == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         shell: pwsh
-        env:
-          LAUNCHER_CACHE_KEY: ${{ steps.launcher-key.outputs.cache_key }}
         run: |
           python tests/reuse_pr_build.py write
           if ($LASTEXITCODE -ne 0) { throw 'Could not describe tested launcher' }
       - name: Upload tested PR launcher
-        if: steps.prepare.outputs.publish == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: needs.prepare.outputs.publish == 'true' && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/upload-artifact@v4
         with:
           name: verified-launcher-${{ github.run_attempt }}
@@ -279,20 +400,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: actions/upload-artifact@v4
-        if: steps.prepare.outputs.publish == 'true'
+        if: needs.prepare.outputs.publish == 'true'
         with:
           name: tested-patcher
           path: dist/HorizonPatcher.exe
           retention-days: 2
+
   publish:
-    needs: build
-    if: needs.build.outputs.publish == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true' && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
       contents: write
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+      RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
     steps:
       - uses: actions/download-artifact@v4
         with:
