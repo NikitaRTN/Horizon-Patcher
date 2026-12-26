@@ -2588,10 +2588,10 @@ index 347c0e80987f055c0aa2c7f9a775a5b34d528f87..d9a68c94671ef6f4a3e7d490d2f04e51
              ATLAUNCHER => found.extend(atlauncher_instances(&dir)),
              _ => {}
 diff --git a/launcher/src/other_launchers/tests.rs b/launcher/src/other_launchers/tests.rs
-index 06add524a944bf9b852e5625462407fba0993c90..646bc367acb1b74bc23f6eb752463b12db1b4bd1 100644
+index 06add524a944bf9b852e5625462407fba0993c90..da06fc860bd7917b41ef907087216b1f2c755782 100644
 --- a/launcher/src/other_launchers/tests.rs
 +++ b/launcher/src/other_launchers/tests.rs
-@@ -642,3 +642,48 @@ fn copying_an_instance_leaves_its_links_behind() {
+@@ -642,3 +642,49 @@ fn copying_an_instance_leaves_its_links_behind() {
      }
      let _ = fs::remove_dir_all(&root);
  }
@@ -2603,12 +2603,13 @@ index 06add524a944bf9b852e5625462407fba0993c90..646bc367acb1b74bc23f6eb752463b12
 +    write(&instance.join("instance.cfg"), "[General]\nname=Example\n");
 +    write(
 +        &instance.join("mmc-pack.json"),
-+        r#"{"components":[{"uid":"net.minecraft","version":"26.4.1"}]}"#,
++        &json!({"components": [{"uid": "net.minecraft", "version": "26.4.1"}]}).to_string(),
 +    );
++    fs::create_dir_all(instance.join("minecraft")).unwrap();
 +    let folders = Folders {
 +        home: root.clone(),
 +        data: root.clone(),
-+        local: root.clone(),
++        config: root.clone(),
 +    };
 +    let found = scan(Os::Windows, &folders);
 +    assert!(found
