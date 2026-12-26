@@ -71,7 +71,7 @@ jobs:
       HORIZON_LAUNCHER_VERSION: ${{ needs.prepare.outputs.launcher_version }}
       HORIZON_MSA_CLIENT_ID: ${{ vars.HORIZON_MSA_CLIENT_ID }}
       HORIZON_TELEMETRY_URL: 'off'
-      RUSTFLAGS: '-C target-feature=+crt-static'
+      CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: '-C target-feature=+crt-static'
       CARGO_PROFILE_RELEASE_LTO: 'false'
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
     steps:
@@ -138,7 +138,7 @@ jobs:
         run: |
           set -euo pipefail
           env_key=$(printf '%s\n%s\n%s\n%s\n%s\n%s' \
-            "$(rustc -Vv)" "$HORIZON_MSA_CLIENT_ID" "$RUSTFLAGS" \
+            "$(rustc -Vv)" "$HORIZON_MSA_CLIENT_ID" "$CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS" \
             "$CARGO_PROFILE_RELEASE_LTO" "$CARGO_PROFILE_RELEASE_CODEGEN_UNITS" "cargo-xwin" \
             | sha256sum | awk '{print $1}')
           files_hash=$(sha256sum patches/privacy.patch patches/privacy.base patches/translations.json \
