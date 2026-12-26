@@ -102,6 +102,10 @@ jobs:
         if: steps.prepare.outputs.publish == 'true'
         shell: pwsh
         run: |
+          python -m unittest discover -s tests -p test_apply_translations.py -v
+          if ($LASTEXITCODE -ne 0) { throw 'Translation apply script tests failed' }
+          python tests/apply_translations.py upstream/launcher/lang patches/translations.json
+          if ($LASTEXITCODE -ne 0) { throw 'Could not apply privacy translations safely' }
           python -m unittest discover -s tests -p test_prune_translations.py -v
           if ($LASTEXITCODE -ne 0) { throw 'Translation script tests failed' }
           python tests/prune_translations.py upstream/launcher/lang
@@ -118,12 +122,15 @@ jobs:
         if: steps.prepare.outputs.publish == 'true'
         id: launcher-key
         shell: pwsh
+        env:
+          LAUNCHER_LTO: 'false'
+          LAUNCHER_CODEGEN_UNITS: '16'
         run: |
-          $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:HORIZON_MSA_CLIENT_ID`n$env:RUSTFLAGS")
+          $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:HORIZON_MSA_CLIENT_ID`n$env:RUSTFLAGS`n$env:LAUNCHER_LTO`n$env:LAUNCHER_CODEGEN_UNITS")
           $sha = [Security.Cryptography.SHA256]::Create()
           $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
           "hash=$key" >> $env:GITHUB_OUTPUT
-          "cache_key=launcher-v2-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/prune_translations.py') }}-$key" >> $env:GITHUB_OUTPUT
+          "cache_key=launcher-v3-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'patches/translations.json', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/apply_translations.py', 'tests/prune_translations.py') }}-$key" >> $env:GITHUB_OUTPUT
       - name: Test verified PR artifact rules
         if: steps.prepare.outputs.publish == 'true'
         shell: pwsh
@@ -160,6 +167,11 @@ jobs:
         if: steps.prepare.outputs.publish == 'true' && steps.pr-reuse.outputs.reused != 'true' && steps.launcher-cache.outputs.cache-hit != 'true'
         working-directory: upstream/launcher
         shell: pwsh
+        env:
+          # Match upstream's [profile.fast] codegen settings: keeps opt-level=3 while
+          # avoiding single-threaded thin-LTO across all test binaries and the launcher.
+          CARGO_PROFILE_RELEASE_LTO: 'false'
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: |
           # Run every launcher test target once, as upstream does. Separate Cargo
           # invocations can recompile unchanged crates repeatedly on Windows.
