@@ -2562,37 +2562,61 @@ index 0000000000000000000000000000000000000000..8e83e18ed6e8df8835a36433aeb19ac2
 +    fs::remove_dir_all(tmp).unwrap();
 +}
 diff --git a/launcher/src/other_launchers.rs b/launcher/src/other_launchers.rs
-index 347c0e80987f055c0aa2c7f9a775a5b34d528f87..70bb62ff2480aadd9cfd30a6e2cfaad9d0e57200 100644
+index 347c0e80987f055c0aa2c7f9a775a5b34d528f87..d9a68c94671ef6f4a3e7d490d2f04e516c8207f5 100644
 --- a/launcher/src/other_launchers.rs
 +++ b/launcher/src/other_launchers.rs
-@@ -522,6 +522,8 @@ pub fn in_folder(dir: &Path, launcher: Option<&'static str>) -> Vec<Found> {
+@@ -522,6 +522,10 @@ pub fn in_folder(dir: &Path, launcher: Option<&'static str>) -> Vec<Found> {
      };
      let launcher = launcher.unwrap_or(if named(&["multimc", "MultiMC"]) {
          "MultiMC"
 +    } else if named(&["ElyPrismLauncher"]) {
 +        "ElyPrism"
++    } else if named(&["FreesmLauncher"]) {
++        "Freesm Launcher"
      } else if named(&["PrismLauncher"]) {
          "Prism Launcher"
      } else {
-@@ -558,7 +560,9 @@ pub fn scan(os: Os, folders: &Folders) -> Vec<Found> {
+@@ -558,7 +562,9 @@ pub fn scan(os: Os, folders: &Folders) -> Vec<Found> {
          seen.push(dir.clone());
          match launcher {
              OFFICIAL => found.extend(official_profiles(&dir)),
 -            "Prism Launcher" | "MultiMC" => found.extend(prism_instances(&dir, launcher)),
-+            "Prism Launcher" | "ElyPrism" | "MultiMC" => {
++            "Prism Launcher" | "ElyPrism" | "Freesm Launcher" | "MultiMC" => {
 +                found.extend(prism_instances(&dir, launcher))
 +            }
              "Modrinth App" => found.extend(modrinth_app_profiles(&dir)),
              ATLAUNCHER => found.extend(atlauncher_instances(&dir)),
              _ => {}
 diff --git a/launcher/src/other_launchers/tests.rs b/launcher/src/other_launchers/tests.rs
-index 06add524a944bf9b852e5625462407fba0993c90..e16cbac48ef52f616e523ecbeeb771aebba776cb 100644
+index 06add524a944bf9b852e5625462407fba0993c90..646bc367acb1b74bc23f6eb752463b12db1b4bd1 100644
 --- a/launcher/src/other_launchers/tests.rs
 +++ b/launcher/src/other_launchers/tests.rs
-@@ -642,3 +642,26 @@ fn copying_an_instance_leaves_its_links_behind() {
+@@ -642,3 +642,48 @@ fn copying_an_instance_leaves_its_links_behind() {
      }
      let _ = fs::remove_dir_all(&root);
  }
++
++#[test]
++fn freesm_windows_instances_are_discovered() {
++    let root = scratch("freesm-windows");
++    let instance = root.join("FreesmLauncher/instances/example");
++    write(&instance.join("instance.cfg"), "[General]\nname=Example\n");
++    write(
++        &instance.join("mmc-pack.json"),
++        r#"{"components":[{"uid":"net.minecraft","version":"26.4.1"}]}"#,
++    );
++    let folders = Folders {
++        home: root.clone(),
++        data: root.clone(),
++        local: root.clone(),
++    };
++    let found = scan(Os::Windows, &folders);
++    assert!(found
++        .iter()
++        .any(|i| i.launcher == "Freesm Launcher" && i.name == "Example"));
++    assert_eq!(in_folder(&instance, None)[0].launcher, "Freesm Launcher");
++    let _ = fs::remove_dir_all(root);
++}
 +
 +#[test]
 +fn elyprism_windows_instances_are_discovered() {
@@ -3412,34 +3436,37 @@ index 0000000000000000000000000000000000000000..69f957b74f7de6ddd05134fd56bc6b89
 +    std::fs::remove_dir_all(&root).unwrap();
 +}
 diff --git a/launcher/src/sources.rs b/launcher/src/sources.rs
-index 302da5ca9a0e2bf5d1f1504a9ec16a14024981f9..87547d962a1f2aef07fcec965fa4123f1cfcca3d 100644
+index 302da5ca9a0e2bf5d1f1504a9ec16a14024981f9..ea693a0491f62db2e4d938f29d2d5f84506aaa55 100644
 --- a/launcher/src/sources.rs
 +++ b/launcher/src/sources.rs
-@@ -155,6 +155,7 @@ pub fn known_folders(os: Os, f: &Folders) -> Vec<(&'static str, PathBuf)> {
+@@ -155,6 +155,8 @@ pub fn known_folders(os: Os, f: &Folders) -> Vec<(&'static str, PathBuf)> {
          Os::Windows => vec![
              (OFFICIAL, f.data.join(".minecraft")),
              ("Prism Launcher", f.data.join("PrismLauncher")),
 +            ("ElyPrism", f.data.join("ElyPrismLauncher")),
++            ("Freesm Launcher", f.data.join("FreesmLauncher")),
              ("Modrinth App", f.data.join("ModrinthApp")),
              ("ATLauncher", f.data.join("ATLauncher")),
              ("Dawn Client", f.data.join(".dawn")),
-@@ -283,6 +284,7 @@ fn launcher_of(path: &Path) -> Option<&'static str> {
+@@ -283,6 +285,8 @@ fn launcher_of(path: &Path) -> Option<&'static str> {
          .filter_map(|name| name.to_str())
          .find_map(|name| match name {
              "PrismLauncher" => Some("Prism Launcher"),
 +            "ElyPrismLauncher" => Some("ElyPrism"),
++            "FreesmLauncher" => Some("Freesm Launcher"),
              "multimc" | "MultiMC" => Some("MultiMC"),
              "ModrinthApp" | "com.modrinth.theseus" => Some("the Modrinth App"),
              "atlauncher" | "ATLauncher" => Some("ATLauncher"),
 diff --git a/launcher/src/sources_tests.rs b/launcher/src/sources_tests.rs
-index f467a90d9f5585517fd53c4e63b8596417612e40..8166da7953fd88df902b6ed7286318181f571fa2 100644
+index f467a90d9f5585517fd53c4e63b8596417612e40..dde11dda1bb48af1a1ae71e2d03cb874d5a8d0db 100644
 --- a/launcher/src/sources_tests.rs
 +++ b/launcher/src/sources_tests.rs
-@@ -623,6 +623,7 @@ fn each_system_has_its_launcher_folders() {
+@@ -623,6 +623,8 @@ fn each_system_has_its_launcher_folders() {
          got[0],
          "the official launcher: C:/Users/r/AppData/Roaming/.minecraft"
      );
 +    assert!(got.contains(&"ElyPrism: C:/Users/r/AppData/Roaming/ElyPrismLauncher".into()));
++    assert!(got.contains(&"Freesm Launcher: C:/Users/r/AppData/Roaming/FreesmLauncher".into()));
      assert!(got.contains(&"ATLauncher: C:/Users/r/AppData/Roaming/ATLauncher".into()));
      assert!(got.contains(&"Dawn Client: C:/Users/r/AppData/Roaming/.dawn".into()));
      assert!(got.contains(&"the CurseForge app: C:/Users/r/curseforge/minecraft/Install".into()));
