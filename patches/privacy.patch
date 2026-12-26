@@ -786,15 +786,15 @@ index bf0699aafcac39426bd67034100213aa3a526a24..e368f7b06780cb3133f7c7251b6dd5e9
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 έως 16 γράμματα, αριθμοί ή κάτω παύλες. Μπορείτε επίσης να αλλάξετε όνομα από την επάνω γραμμή. Οι διαδικτυακοί διακομιστές δεν δέχονται ονόματα εκτός σύνδεσης."
  }
 diff --git a/launcher/lang/en.json b/launcher/lang/en.json
-index 4da26caa30fbc9344af6494743bf75300e5a826f..25dc72b1dbd6b1b7ad27c9af606c3ed957d09e61 100644
+index 857621ab9bb5121ea0aa2137ed68c2d5050e3dc9..20340daf7b972ce7f800f5a05fc5747a4e62b697 100644
 --- a/launcher/lang/en.json
 +++ b/launcher/lang/en.json
-@@ -2160,5 +2160,33 @@
-   "Your router did not open the port: {reason}": "Your router did not open the port: {reason}",
-   "Asking your router to open the port…": "Asking your router to open the port…",
-   "The port is opened once the server runs.": "The port is opened once the server runs.",
--  "This computer has no private network address, so there is no router to ask.": "This computer has no private network address, so there is no router to ask."
-+  "This computer has no private network address, so there is no router to ask.": "This computer has no private network address, so there is no router to ask.",
+@@ -2164,5 +2164,33 @@
+   "Expected a file.": "Expected a file.",
+   "Expected a folder.": "Expected a folder.",
+   "Cannot export this symbolic link or junction.": "Cannot export this symbolic link or junction.",
+-  "Only regular files and folders can be exported.": "Only regular files and folders can be exported."
++  "Only regular files and folders can be exported.": "Only regular files and folders can be exported.",
 +  "Developer options": "Developer options",
 +  "New name": "New name",
 +  "Classic arms": "Classic arms",
@@ -3516,15 +3516,15 @@ index e4eb4d94497b0a1a37eedda04125361dfe4da649..a26632b51c0af27acb95e0661ad5a266
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 si 16 awọn lẹta, awọn nọmba tabi awọn abẹlẹ. Yipada awọn orukọ lati oke igi paapaa. Awọn olupin ori ayelujara ko gba awọn orukọ aisinipo."
  }
 diff --git a/launcher/lang/zh.json b/launcher/lang/zh.json
-index 0a4814a5ff8f131e594f4fa5d37f11f2be85cdb3..5b9fe5d0089704c1dae831ac33223327d7abfe49 100644
+index bbb2189f613497c7ac9d7f6351de7a47279ea480..1ff33962446ad7c2051d33b928f215656b30d915 100644
 --- a/launcher/lang/zh.json
 +++ b/launcher/lang/zh.json
-@@ -2273,5 +2273,33 @@
-   "Your router did not open the port: {reason}": "路由器没有打开端口：{reason}",
-   "Asking your router to open the port…": "正在请求路由器打开端口…",
-   "The port is opened once the server runs.": "服务器运行后会打开端口。",
--  "This computer has no private network address, so there is no router to ask.": "这台电脑没有专用网络地址，因此没有可请求的路由器。"
-+  "This computer has no private network address, so there is no router to ask.": "这台电脑没有专用网络地址，因此没有可请求的路由器。",
+@@ -2277,5 +2277,33 @@
+   "Expected a file.": "应为文件。",
+   "Expected a folder.": "应为文件夹。",
+   "Cannot export this symbolic link or junction.": "无法导出此符号链接或目录联接。",
+-  "Only regular files and folders can be exported.": "只能导出普通文件和文件夹。"
++  "Only regular files and folders can be exported.": "只能导出普通文件和文件夹。",
 +  "Developer options": "开发者选项",
 +  "New name": "新名称",
 +  "Classic arms": "经典手臂",
@@ -3594,7 +3594,7 @@ index 6abb911f84489a72599d8c031576b12075e45664..90e591d0b826e26e95fc77f7ff59e841
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "Izinhlamvu ezi-3 kuye kweziyi-16, izinombolo noma ama-underscore. Shintsha amagama ukusuka kubha ephezulu futhi. Amaseva aku-inthanethi awathathi amagama angaxhunyiwe ku-inthanethi."
  }
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6e668b61f 100644
+index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981557e85dc 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -7,7 +7,7 @@
@@ -3618,7 +3618,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
  /// What every Play says while no account in the launcher owns the game.
  pub const NEEDS_OWNER: &str =
      "Sign in with a Microsoft account that owns Minecraft: Java Edition to play";
-@@ -2525,14 +2525,33 @@ pub fn in_secrets_file() -> bool {
+@@ -2703,14 +2703,33 @@ pub fn in_secrets_file() -> bool {
  #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
  pub struct Accounts {
      pub accounts: Vec<Account>,
@@ -3659,7 +3659,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
  
  /// The secrets an account keeps in `store`, if it still has them there.
  fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
-@@ -2543,6 +2562,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
+@@ -2721,6 +2740,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
          .and_then(|s| serde_json::from_str(&s).ok())
  }
  
@@ -3672,7 +3672,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
  impl Accounts {
      pub(crate) fn path() -> PathBuf {
          crate::backend::data_dir().join("accounts.json")
-@@ -2579,16 +2604,6 @@ impl Accounts {
+@@ -2757,16 +2782,6 @@ impl Accounts {
              let _ = std::fs::remove_file(&tmp);
              return Err(e.to_string());
          }
@@ -3689,7 +3689,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
          Ok(())
      }
      /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
-@@ -2607,19 +2622,18 @@ impl Accounts {
+@@ -2785,19 +2800,18 @@ impl Accounts {
          // A changed profile still goes through the lock below and is merged into the list
          // as it is then, so sign-ins and sign-outs meanwhile stay.
          let saved = Self::load_from(path);
@@ -3721,7 +3721,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
          if unchanged {
              return Ok(());
          }
-@@ -2628,7 +2642,7 @@ impl Accounts {
+@@ -2806,7 +2820,7 @@ impl Accounts {
          for account in &self.accounts {
              saved.update(account.clone());
          }
@@ -3730,7 +3730,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
              saved.selected = self
                  .selected
                  .clone()
-@@ -2676,7 +2690,7 @@ impl Accounts {
+@@ -2854,7 +2868,7 @@ impl Accounts {
          Ok(())
      }
      /// Whether an account here owned the game at its last check (the keychain's answer, no
@@ -3739,8 +3739,8 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
          // The selected account first: it owning the game ends the search after one account's
          // item — every account's item read can ask for the keychain (macOS, #4912).
-@@ -2686,15 +2700,112 @@ impl Accounts {
-             .any(|a| secrets_in(store, &a.uuid).is_some_and(|s| s.owns))
+@@ -2880,15 +2894,112 @@ impl Accounts {
+         store.any_matching(&rest, &mut owns)
      }
  
 -    /// Plays as the signed-in account `uuid`.
@@ -3790,10 +3790,11 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
 +                self.selected = None;
 +                self.offline_selected = None;
 +            }
-+        }
-+        Ok(())
-+    }
-+
+         }
+-        self.selected = Some(uuid.to_string());
+         Ok(())
+     }
+ 
 +    /// Keeps an offline name (once, in any case); returns it as kept.
 +    fn add_offline(&mut self, name: &str) -> Result<String, String> {
 +        let name = name.trim();
@@ -3825,11 +3826,10 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
 +            .is_some_and(|n| n.eq_ignore_ascii_case(name))
 +        {
 +            self.offline_selected = None;
-         }
--        self.selected = Some(uuid.to_string());
-         Ok(())
-     }
- 
++        }
++        Ok(())
++    }
++
 +    /// An offline name's look (the default: no skin of its own).
 +    pub fn look(&self, name: &str) -> crate::skins::Look {
 +        self.looks
@@ -3857,7 +3857,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      /// A renewed profile (its name or skin changed) in place of the old one; who plays stays.
      fn update(&mut self, account: Account) {
          if let Some(a) = self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
-@@ -2721,8 +2832,9 @@ impl Accounts {
+@@ -2915,8 +3026,9 @@ impl Accounts {
          Ok(accounts)
      }
  
@@ -3869,7 +3869,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
          store.delete(uuid)?;
          self.accounts.retain(|a| a.uuid != uuid);
          if self.selected.as_deref() == Some(uuid) {
-@@ -2735,9 +2847,8 @@ impl Accounts {
+@@ -2929,9 +3041,8 @@ impl Accounts {
  /// No account in the launcher owns Minecraft: Java Edition: the game must not start.
  #[derive(Debug, Default, PartialEq)]
  pub struct NoOwner {
@@ -3881,7 +3881,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      pub keyring: Option<String>,
  }
  impl std::fmt::Display for NoOwner {
-@@ -2767,8 +2878,8 @@ impl NoOwner {
+@@ -2961,8 +3072,8 @@ impl NoOwner {
  /// The owner gate's pass for one launch.
  #[derive(Debug, Default)]
  pub struct Launch {
@@ -3892,7 +3892,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      pub session: Option<(Account, Secrets)>,
      /// Why the selected account plays without its session this time.
      pub offline: Option<String>,
-@@ -2983,37 +3094,45 @@ fn launch_inner(
+@@ -3177,37 +3288,45 @@ fn launch_inner(
      }
  }
  
@@ -3962,7 +3962,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      }
  }
  
-@@ -3250,14 +3369,19 @@ pub struct GameSession {
+@@ -3444,14 +3563,19 @@ pub struct GameSession {
  }
  
  /// The owner gate for the game about to start, then the selected account's session in a file
@@ -3984,7 +3984,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      )?;
      let env = split_sessions(
          game_home,
-@@ -3274,7 +3398,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
+@@ -3468,7 +3592,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
  /// plays changes for this launch only, so several games can play as several accounts at once
  /// (#4952). What the services renewed (tokens, names, skins) is still kept; which account
  /// `account select` picked is not touched.
@@ -3993,7 +3993,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      let mut accounts = Accounts::load();
      let pass = launch_as(
          &Endpoints::live(),
-@@ -3304,13 +3428,21 @@ fn launch_as(
+@@ -3498,13 +3622,21 @@ fn launch_as(
      client_id: Option<&str>,
      store: &dyn SecretStore,
      accounts: &mut Accounts,
@@ -4020,7 +4020,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
      pass
  }
  
-@@ -3337,7 +3469,7 @@ fn split_sessions(
+@@ -3531,7 +3663,7 @@ fn split_sessions(
      playing: Option<&str>,
  ) -> Vec<(&'static str, String)> {
      if splitscreen_on(game_home) {
@@ -4030,7 +4030,7 @@ index dd61c4a041fb3b237e03873beaaeb205017ce944..9b6923397e9f15b5fe3ea3d16467e4b6
          let env = account_sessions(
              &Endpoints::live(),
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af27f0fc5ee 100644
+index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418ee60b3e1b 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
 @@ -785,8 +785,8 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
@@ -4196,7 +4196,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
  }
  
  #[test]
-@@ -1728,7 +1724,11 @@ fn client_id_is_configuration() {
+@@ -1754,7 +1750,11 @@ fn client_id_is_configuration() {
  }
  
  #[test]
@@ -4209,7 +4209,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
      let mut a = Accounts {
          accounts: vec![Account {
              uuid: "abc".into(),
-@@ -1736,15 +1736,53 @@ fn play_as_picks_a_signed_in_account() {
+@@ -1762,15 +1762,53 @@ fn play_as_picks_a_signed_in_account() {
              skin: None,
              cape: None,
          }],
@@ -4269,7 +4269,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
          r#"{"accounts":[],"selected":null}"#
      );
  }
-@@ -3312,7 +3350,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
+@@ -3616,7 +3654,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
  }
  
  #[test]
@@ -4278,7 +4278,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
      let store = MemoryStore::default();
      let mut accounts = signed_in(&store, &secrets("old", true));
      let mut other = notch();
-@@ -3332,6 +3370,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
+@@ -3636,6 +3674,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
      .unwrap();
      assert_eq!(accounts.selected.as_deref(), Some(other.uuid.as_str()));
      assert_eq!(kept(&store).minecraft_token, "renewed");
@@ -4299,7 +4299,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
  }
  
  #[test]
-@@ -3456,26 +3508,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -3760,26 +3812,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
          skin: None,
          cape: None,
      });
@@ -4343,7 +4343,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
  }
  
  #[test]
-@@ -4347,3 +4405,29 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
+@@ -4645,3 +4703,29 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
          2
      );
  }
@@ -4374,7 +4374,7 @@ index a3f5f509a0c3b2dd4b8cd3c0a242db6eddd7c705..7eb294c5775958829bde45dd9a9d4af2
 +    let _ = std::fs::remove_dir_all(&dir);
 +}
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index a8f2f85d47dcf1f2a7ced3a15b313a514df90417..e0a069acf6c40c5e2d2a015f812f4f3999fe5965 100644
+index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b8ed29bb4 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
 @@ -2565,6 +2565,7 @@ fn download_for_owner(
@@ -4417,7 +4417,7 @@ index a8f2f85d47dcf1f2a7ced3a15b313a514df90417..e0a069acf6c40c5e2d2a015f812f4f39
          fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))?;
      }
      // The Java the game needs, which also runs a loader's installer.
-@@ -6374,8 +6389,8 @@ mod tests {
+@@ -6391,8 +6406,8 @@ mod tests {
          assert!(asked.lock().unwrap().is_empty());
          let _ = fs::remove_dir_all(&dir);
  
@@ -4428,7 +4428,7 @@ index a8f2f85d47dcf1f2a7ced3a15b313a514df90417..e0a069acf6c40c5e2d2a015f812f4f39
          let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
          let mut files = vec![src.clone()];
          let mut sources = Vec::new();
-@@ -6392,7 +6407,7 @@ mod tests {
+@@ -6409,7 +6424,7 @@ mod tests {
                  sources.push((name, in_tests, text));
              }
          }
@@ -4437,7 +4437,7 @@ index a8f2f85d47dcf1f2a7ced3a15b313a514df90417..e0a069acf6c40c5e2d2a015f812f4f39
              .iter()
              .filter(|(_, tests, _)| !tests)
              .flat_map(|(name, _, text)| {
-@@ -6400,7 +6415,19 @@ mod tests {
+@@ -6417,7 +6432,19 @@ mod tests {
                      .map(move |_| name.as_str())
              })
              .collect();
@@ -4457,7 +4457,7 @@ index a8f2f85d47dcf1f2a7ced3a15b313a514df90417..e0a069acf6c40c5e2d2a015f812f4f39
          let backend = &sources.iter().find(|(n, ..)| n == "backend.rs").unwrap().2;
          let body = |f: &str| {
              let start = backend.find(&format!("\nfn {f}(")).unwrap();
-@@ -6442,7 +6469,9 @@ pub fn {f}("
+@@ -6459,7 +6486,9 @@ pub fn {f}("
          ] {
              for (name, tests, text) in &sources {
                  assert!(
@@ -4602,7 +4602,7 @@ index 0073ce07fd07166ff6e16a981a4e12679bbe201c..db65253e326698cf7f5ace7cb4d53749
                          }),
                      ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index f7a97e46623ca6d7eb370a4d9d15522771bdfab7..2fef83aa7e6eef4559d7756430ce9873ad9ae4ca 100644
+index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..895d696f29f1a5758c8d1875d1b2919fb3119cb2 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -141,8 +141,33 @@ enum AccountCmd {
@@ -4689,23 +4689,23 @@ index f7a97e46623ca6d7eb370a4d9d15522771bdfab7..2fef83aa7e6eef4559d7756430ce9873
              let vars = instance.vars(cmd.get_program());
              cmd.envs(vars.iter().map(|(k, v)| (k, v)));
              horizon_launcher::jars::prepare_launch(
-@@ -2237,10 +2271,14 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2242,10 +2276,14 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                          "selected": accounts.selected.as_ref() == Some(&a.uuid),
-                         "authentication": account::session::status(account::store(), &a.uuid),
+                         "authentication": status,
                      })).collect::<Vec<_>>(),
 +                    "offline": accounts.offline.iter().map(|n| serde_json::json!({
 +                        "name": n,
 +                        "selected": accounts.player() == account::Player::Offline(n.clone()),
 +                    })).collect::<Vec<_>>(),
                      "sign_in_configured": account::client_id().is_some(),
-                     "owner": accounts.has_owner(account::store()),
+                     "owner": store.is_some_and(|store| accounts.has_owner(store)),
                  }));
 -            } else if accounts.accounts.is_empty() {
 +            } else if accounts.accounts.is_empty() && accounts.offline.is_empty() {
                  println!(
                      "No Microsoft account signed in. Play needs one that owns Minecraft: Java \
                       Edition: horizon-launcher account sign-in"
-@@ -2260,6 +2298,15 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2264,6 +2302,15 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                      };
                      println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
                  }
@@ -4718,10 +4718,10 @@ index f7a97e46623ca6d7eb370a4d9d15522771bdfab7..2fef83aa7e6eef4559d7756430ce9873
 +                        "Playing offline as the game's own name (`account select NAME` to switch)."
 +                    );
 +                }
-                 if !accounts.has_owner(account::store()) {
+                 if !accounts.has_owner(store.expect("accounts were listed")) {
                      println!(
                          "{} {}",
-@@ -2355,10 +2402,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2359,10 +2406,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
              println!("Signed out {}.", a.name);
          }
          AccountCmd::Select { who } => {
@@ -5646,7 +5646,7 @@ index 8da2a80f9e12485d8d372d89e637ea3542d6e037..2147a9bae11878ff11186639331e0076
 +    assert_eq!(a[i + 1], "0");
 +}
 diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index 7d0a16bbd99fd8899fe65dc5cbcd762b15ea96a0..da0b8bfd308ff2a3c567e91367d9b5a559b817a4 100644
+index 076006b1554c069957c6c12f9aa6452ca0c20b13..584d97f27e36e966d4060ae2faee7895750c6a88 100644
 --- a/launcher/src/launcher_play.rs
 +++ b/launcher/src/launcher_play.rs
 @@ -847,12 +847,14 @@ impl Launcher {
@@ -5877,7 +5877,7 @@ index 4f6b0c02cbb85d5fb912f491116f3630156a17d2..6c0aa4cbb6f2083f2c0ab200dac72725
      fn counts_get_thousands_separators() {
          let shown: Vec<String> = [0, 7, 999, 1000, 12_300, 1_234_500]
 diff --git a/launcher/src/mcp.rs b/launcher/src/mcp.rs
-index 3f96aece6ff5e7a319597a8bb322a2ab8b952a81..1e51fa8ffe1c416cb17137b37d068900c0c15831 100644
+index 8d99ffe017197bbb98c65f9fcf01f837a8fd5538..bbee31c2480076f0446e83dda6a64d1a8b5d349d 100644
 --- a/launcher/src/mcp.rs
 +++ b/launcher/src/mcp.rs
 @@ -55,7 +55,7 @@ fn session_tools() -> Value {
