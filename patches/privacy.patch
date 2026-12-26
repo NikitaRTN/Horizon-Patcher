@@ -2697,15 +2697,15 @@ index 6db1c1f30ff2ff40e45b6cba08bd58dbe0d33972..9aa2d495b6f76ab058ebe299524fd903
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "Între 3 și 16 litere, cifre sau liniuțe de subliniere. Puteți schimba numele și din bara de sus. Serverele online nu acceptă nume offline."
  }
 diff --git a/launcher/lang/ru.json b/launcher/lang/ru.json
-index 03ae75d01578df4eb659c57eb416fae37bb0f717..d8fc061097332144574d4f8f377953dfcdc7d11a 100644
+index 1b15f860031f68522982daa3e3508eafb428e616..69b4745ce9e9fcccc4fb9888a2a557950cc7921a 100644
 --- a/launcher/lang/ru.json
 +++ b/launcher/lang/ru.json
-@@ -2223,5 +2223,33 @@
-   "Go back": "Вернуться",
-   "Update this instance, or ask its author for an update made for this game.": "Обновите этот экземпляр или попросите его автора об обновлении для этой игры.",
-   "The next build tries it, and switches it off if that fails.": "Следующая сборка попробует его и отключит, если это не удастся.",
--  "The game closed unexpectedly: {error}. Its log may say more.": "Игра неожиданно закрылась: {error}. В её журнале может быть больше информации."
-+  "The game closed unexpectedly: {error}. Its log may say more.": "Игра неожиданно закрылась: {error}. В её журнале может быть больше информации.",
+@@ -2243,5 +2243,33 @@
+   "{mod} is switched off here: it uses {crate}, a part of the game that mods can't use directly. Its author has to change that.": "{mod} здесь отключён: он использует {crate} — часть игры, недоступную модам напрямую. Автору нужно это исправить.",
+   "{mod} is switched off here: it only takes {crate} {version}, which doesn't go together with the newer one this game has. Its author has to allow that one.": "{mod} здесь отключён: он принимает только {crate} {version}, а эта версия несовместима с более новой, которая есть в игре. Автору нужно разрешить более новую версию.",
+   "It stays switched off until its author changes that.": "Он останется отключённым, пока автор это не изменит.",
+-  "The mod's listing in your browser": "Страница мода в браузере"
++  "The mod's listing in your browser": "Страница мода в браузере",
 +  "Developer options": "Для разработчиков",
 +  "New name": "Новое имя",
 +  "Classic arms": "Обычные руки",
@@ -3243,15 +3243,15 @@ index 1e7a4f6aec1fe7baca1924dd71338d946331b695..3c79d2543c454cd3aa8d17d380be53cd
 +  "3 to 16 letters, numbers or underscores. Switch names from the top bar too. Online servers don't take offline names.": "3 - 16 хәреф, сан яки аскы сызык. Nameгары сызыктан исемнәрне дә күчерегез. Онлайн серверлар оффлайн исемнәрне алмыйлар."
  }
 diff --git a/launcher/lang/uk.json b/launcher/lang/uk.json
-index 3ff8d41c0d4016f0b18c7f8784f125f07efce5ae..d2256460a0edd366f1cb0a712bd5c3409144309b 100644
+index 0be3f24549c06571eef6fc9e164254353ef4eaaa..75b0314b5d5e85f66215d52ca02c6bf9a00c9b16 100644
 --- a/launcher/lang/uk.json
 +++ b/launcher/lang/uk.json
-@@ -1447,5 +1447,33 @@
-   "Certificate file not found.": "Файл сертифіката не знайдено.",
-   "Change the version in instance settings": "Змінити версію в налаштуваннях екземпляра",
-   "Change version": "Змінити версію",
--  "Checked before anything is committed. Everything installs together, or nothing does.": "Лаунчер перевіряє все перед внесенням змін. Усе встановлюється разом або встановлення скасовується."
-+  "Checked before anything is committed. Everything installs together, or nothing does.": "Лаунчер перевіряє все перед внесенням змін. Усе встановлюється разом або встановлення скасовується.",
+@@ -1738,5 +1738,33 @@
+   "Minecraft {version} is outdated and no longer supported. It does not receive security or bug fixes, and worlds from newer versions may not open.": "Версія Minecraft {version} застаріла й більше не підтримується. Вона не отримує оновлень безпеки та виправлень помилок, а світи з новіших версій можуть не відкриватися.",
+   "Minecraft {version} is outdated and no longer supported. Change the version in instance settings.": "Версія Minecraft {version} застаріла й більше не підтримується. Змініть версію в налаштуваннях екземпляра.",
+   "Show outdated Minecraft versions": "Показувати застарілі версії Minecraft",
+-  "Older Minecraft versions are hidden by default (Settings).": "Старіші версії Minecraft типово приховано (див. налаштування)."
++  "Older Minecraft versions are hidden by default (Settings).": "Старіші версії Minecraft типово приховано (див. налаштування).",
 +  "Developer options": "Для розробників",
 +  "New name": "Нове ім'я",
 +  "Classic arms": "Класичні руки",
