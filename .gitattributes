@@ -3,3 +3,8 @@
 *.yml text eol=lf
 *.toml text eol=lf
 Cargo.lock text eol=lf
+*.base text eol=lf
+*.json text eol=lf
+*.py text eol=lf
+*.ps1 text eol=lf
+*.html text eol=lf

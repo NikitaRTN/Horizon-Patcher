@@ -251,10 +251,15 @@ fn write_state(target: &Path, installed_sha: &str, unique: &str) -> Result<(), S
     )
     .map_err(|e| e.to_string())?;
     let state = d.join("state.json");
-    if state.exists() {
-        fs::remove_file(&state).map_err(|e| e.to_string())?;
+    let result = if state.exists() {
+        replace_without_backup(&state, &temp_state)
+    } else {
+        fs::rename(&temp_state, &state).map_err(|e| e.to_string())
+    };
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_state);
     }
-    fs::rename(temp_state, state).map_err(|e| e.to_string())
+    result
 }
 fn unique_suffix() -> Result<String, String> {
     Ok(format!(
@@ -281,20 +286,11 @@ fn apply(target: &Path) -> Result<(), String> {
     let old = hash_file(&target)?;
     let new = PAYLOAD_SHA.to_lowercase();
     if old == new {
-        let mut record = prior.ok_or("This file already matches the payload, but has no patch state; refusing to register auto-update")?;
+        let record = prior.ok_or("This file already matches the payload, but has no patch state; refusing to register auto-update")?;
         if record["installed_sha256"].as_str() != Some(new.as_str()) {
             return Err("Patch state does not match the installed file".into());
         }
-        record["build_tag"] = serde_json::Value::String(BUILD_TAG.to_string());
-        let tmp = lock_dir.join(format!("state-existing-{}.new", std::process::id()));
-        fs::write(
-            &tmp,
-            serde_json::to_vec_pretty(&record).map_err(|e| e.to_string())?,
-        )
-        .map_err(|e| e.to_string())?;
-        let saved = lock_dir.join("state.json");
-        fs::remove_file(&saved).map_err(|e| e.to_string())?;
-        fs::rename(&tmp, &saved).map_err(|e| e.to_string())?;
+        write_state(&target, &new, &unique_suffix()?)?;
         println!("Already patched: {}", plain_windows_path(&target));
         return Ok(());
     }
@@ -385,9 +381,6 @@ fn install_supported_to(target: &Path) -> Result<PathBuf, String> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => false,
         Err(e) => return Err(e.to_string()),
     };
-    if existed {
-        remove_legacy_task(&dest)?;
-    }
     let lock_dir = state_dir(&dest)?;
     fs::create_dir_all(&lock_dir).map_err(|e| e.to_string())?;
     let lock_path = lock_dir.join("apply.lock");
@@ -397,6 +390,9 @@ fn install_supported_to(target: &Path) -> Result<PathBuf, String> {
         .open(&lock_path)
         .map_err(|_| "Another patch may be running or a stale apply.lock needs inspection")?;
     let _lock = ApplyLock(lock_path);
+    if existed {
+        remove_legacy_task(&dest)?;
+    }
     let new = PAYLOAD_SHA.to_lowercase();
     let unique = unique_suffix()?;
     if existed {
@@ -552,7 +548,9 @@ fn remove_all_legacy_tasks() -> Result<(), String> {
         if state_dir(target)? != entry.path() {
             continue;
         }
-        remove_legacy_task(target)?;
+        if let Err(e) = remove_legacy_task(target) {
+            eprintln!("Warning: {e}");
+        }
     }
     Ok(())
 }
@@ -567,81 +565,92 @@ fn startup_update() -> Result<bool, String> {
         );
         return Ok(false);
     }
-    let release: serde_json::Value =
-        serde_json::from_slice(&check.stdout).map_err(|e| e.to_string())?;
-    let tag = release["tag"].as_str().ok_or("Missing release tag")?;
-    if tag == BUILD_TAG {
-        return Ok(false);
-    }
-    let url = release["url"].as_str().ok_or("Missing asset URL")?;
-    if !url.starts_with(ASSET_PREFIX) {
-        return Err("Unexpected update download origin".into());
-    }
-    let expected = release["digest"]
-        .as_str()
-        .and_then(|s| s.strip_prefix("sha256:"))
-        .ok_or("Missing update checksum")?;
-    if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("Invalid update checksum".into());
-    }
-    let original = canonical(&env::current_exe().map_err(|e| e.to_string())?)?;
-    let old_hash = hash_file(&original)?;
-    let temp = original
-        .parent()
-        .ok_or("Patcher has no parent directory")?
-        .join(format!(
-            ".horizon-patcher-update-{}-{}.exe",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_err(|e| e.to_string())?
-                .as_nanos()
-        ));
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
-        .map_err(|e| format!("Cannot create update beside patcher: {e}"))?;
-    let result = (|| -> Result<(), String> {
-        let temp_s = plain_windows_path(&temp);
-        let download = r#"$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $env:PATCH_URL -OutFile $env:PATCH_FILE"#;
-        let out = ps(download, &[("PATCH_URL", url), ("PATCH_FILE", &temp_s)])?;
-        if !out.status.success() {
-            return Err("Update download failed".into());
+    let result = (|| -> Result<bool, String> {
+        let release: serde_json::Value =
+            serde_json::from_slice(&check.stdout).map_err(|e| e.to_string())?;
+        let tag = release["tag"].as_str().ok_or("Missing release tag")?;
+        if tag == BUILD_TAG {
+            return Ok(false);
         }
-        if !hash_file(&temp)?.eq_ignore_ascii_case(expected) {
-            return Err("Update checksum mismatch".into());
+        let url = release["url"].as_str().ok_or("Missing asset URL")?;
+        if !url.starts_with(ASSET_PREFIX) {
+            return Err("Unexpected update download origin".into());
         }
-        ensure_gui_subsystem(&temp)?;
-        let dest = plain_windows_path(&original);
-        let pid = std::process::id().to_string();
-        hidden_command("powershell.exe")
-            .env_remove("PSModulePath")
-            .args([
-                "-NoLogo",
-                "-NoProfile",
-                "-NonInteractive",
-                "-STA",
-                "-Command",
-                "& ([ScriptBlock]::Create($env:HP_UPDATE_SCRIPT))",
-            ])
-            .env("HP_UPDATE_SCRIPT", include_str!("finish-update.ps1"))
-            .env("HP_PARENT", pid)
-            .env("HP_DEST", dest)
-            .env("HP_TEMP", &temp_s)
-            .env("HP_OLD_HASH", &old_hash)
-            .env("HP_NEW_HASH", expected)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|e| format!("Could not start update helper: {e}"))?;
-        Ok(())
+        let expected = release["digest"]
+            .as_str()
+            .and_then(|s| s.strip_prefix("sha256:"))
+            .ok_or("Missing update checksum")?;
+        if expected.len() != 64 || !expected.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Invalid update checksum".into());
+        }
+        let original = canonical(&env::current_exe().map_err(|e| e.to_string())?)?;
+        let old_hash = hash_file(&original)?;
+        let temp = original
+            .parent()
+            .ok_or("Patcher has no parent directory")?
+            .join(format!(
+                ".horizon-patcher-update-{}-{}.exe",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|e| e.to_string())?
+                    .as_nanos()
+            ));
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .map_err(|e| format!("Cannot create update beside patcher: {e}"))?;
+        let result = (|| -> Result<(), String> {
+            let temp_s = plain_windows_path(&temp);
+            let download = r#"$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -Uri $env:PATCH_URL -OutFile $env:PATCH_FILE"#;
+            let out = ps(download, &[("PATCH_URL", url), ("PATCH_FILE", &temp_s)])?;
+            if !out.status.success() {
+                return Err("Update download failed".into());
+            }
+            if !hash_file(&temp)?.eq_ignore_ascii_case(expected) {
+                return Err("Update checksum mismatch".into());
+            }
+            ensure_gui_subsystem(&temp)?;
+            let dest = plain_windows_path(&original);
+            let pid = std::process::id().to_string();
+            hidden_command("powershell.exe")
+                .env_remove("PSModulePath")
+                .args([
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-STA",
+                    "-Command",
+                    "& ([ScriptBlock]::Create($env:HP_UPDATE_SCRIPT))",
+                ])
+                .env("HP_UPDATE_SCRIPT", include_str!("finish-update.ps1"))
+                .env("HP_PARENT", pid)
+                .env("HP_DEST", dest)
+                .env("HP_TEMP", &temp_s)
+                .env("HP_OLD_HASH", &old_hash)
+                .env("HP_NEW_HASH", expected)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("Could not start update helper: {e}"))?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        result.map(|_| true)
     })();
-    if result.is_err() {
-        let _ = fs::remove_file(&temp);
+    match result {
+        Ok(started) => Ok(started),
+        Err(e) => {
+            show_startup_error(&format!(
+                "Не удалось обновить патчер ({e}). Будет открыта установленная версия."
+            ));
+            Ok(false)
+        }
     }
-    result.map(|_| true)
 }
 fn run() -> Result<(), String> {
     let args: Vec<_> = env::args_os().collect();
@@ -798,11 +807,28 @@ mod tests {
     }
     #[test]
     fn install_supported_installs_fresh_and_replaces_other_version() {
-        let old_local = env::var_os("LOCALAPPDATA");
         let base = env::temp_dir().join(format!(
             "horizon-patcher-install-supported-{}",
             std::process::id()
         ));
+        struct Guard {
+            old_local: Option<std::ffi::OsString>,
+            base: PathBuf,
+        }
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                if let Some(prev) = &self.old_local {
+                    env::set_var("LOCALAPPDATA", prev);
+                } else {
+                    env::remove_var("LOCALAPPDATA");
+                }
+                let _ = fs::remove_dir_all(&self.base);
+            }
+        }
+        let _guard = Guard {
+            old_local: env::var_os("LOCALAPPDATA"),
+            base: base.clone(),
+        };
         let _ = fs::remove_dir_all(&base);
         let local = base.join("local");
         fs::create_dir_all(&local).unwrap();
@@ -835,13 +861,6 @@ mod tests {
         // Re-running when already matching keeps state valid.
         let again = install_supported_to(&target).unwrap();
         assert_eq!(hash_file(&again).unwrap(), PAYLOAD_SHA.to_lowercase());
-
-        if let Some(prev) = old_local {
-            env::set_var("LOCALAPPDATA", prev);
-        } else {
-            env::remove_var("LOCALAPPDATA");
-        }
-        let _ = fs::remove_dir_all(&base);
     }
     #[test]
     fn computes_sha256() {

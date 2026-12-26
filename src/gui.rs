@@ -105,7 +105,7 @@ pub fn run(smoke: bool) -> Result<(), String> {
             Event::UserEvent(Message::Scanned(found)) => {
                 busy = false; paths = found; files_message(&webview, &paths, 0);
                 if smoke {
-                    let _ = webview.evaluate_script(r#"(() => { const b=document.getElementById('btnDownload'), c=document.getElementById('starCanvas'), v=document.getElementById('compatibleVersion').textContent; let ok=!!b && !b.disabled && !!c && c.width>0 && !!v && document.body.getBoundingClientRect().width>0; window.onNativeMessage({type:'init',version:null,tag:''}); ok=ok && b.disabled; window.onNativeMessage({type:'init',version:v,tag:'smoke'}); window.onNativeMessage({type:'busy',kind:'scan'}); ok=ok && !b.disabled; if(ok)b.click(); window.ipc.postMessage(JSON.stringify({action:'smoke_report',ok})); })();"#);
+                    let _ = webview.evaluate_script(r#"(() => { const b=document.getElementById('btnDownload'), c=document.getElementById('starCanvas'), v=document.getElementById('compatibleVersion').textContent; let ok=!!b && !b.disabled && !!c && c.width>0 && !!v && document.body.getBoundingClientRect().width>0; window.onNativeMessage({type:'init',version:null,tag:''}); ok=ok && b.disabled; window.onNativeMessage({type:'init',version:v,tag:'smoke'}); window.onNativeMessage({type:'busy',kind:'scan'}); ok=ok && b.disabled; window.onNativeMessage({type:'files',files:[],selected:0}); ok=ok && !b.disabled; if(ok)b.click(); window.ipc.postMessage(JSON.stringify({action:'smoke_report',ok})); })();"#);
                 }
             }
             Event::UserEvent(Message::SmokeTimeout) if smoke => { *flow = ControlFlow::Exit; }
