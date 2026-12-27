@@ -20,19 +20,36 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      issues: write
     outputs:
       upstream_tag: ${{ steps.prepare.outputs.upstream_tag }}
       launcher_version: ${{ steps.prepare.outputs.launcher_version }}
       release_tag: ${{ steps.prepare.outputs.release_tag }}
       publish: ${{ steps.prepare.outputs.publish }}
+      patch_base: ${{ steps.prepare.outputs.patch_base }}
+      upstream_commit: ${{ steps.adapt.outputs.upstream_commit }}
+      apply_mode: ${{ steps.adapt.outputs.apply_mode }}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Find official release and skip existing build
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Find official release and evaluate skip guards
         id: prepare
         shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          patch_base=$(tr -d '\r\n' < patches/privacy.base)
+          echo "patch_base=$patch_base" >> "$GITHUB_OUTPUT"
+
           tag=$(gh release list --repo horizon-rust/horizon --limit 100 --json tagName,isDraft,isPrerelease \
             | jq -r '[.[] | select((.isDraft | not) and (.isPrerelease | not) and (.tagName | test("^launcher@[0-9]+\\.[0-9]+\\.[0-9]+$")))] | .[0].tagName // empty')
           if [[ -z "$tag" ]]; then
@@ -44,11 +61,128 @@ jobs:
           echo "upstream_tag=$tag" >> "$GITHUB_OUTPUT"
           echo "launcher_version=$version" >> "$GITHUB_OUTPUT"
           echo "release_tag=$build_tag" >> "$GITHUB_OUTPUT"
+
           if gh release view "$build_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::notice::Release $build_tag already exists; skipping build."
             echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+
+          # Duplicate-release guard for auto-rebase PR merges on main.
+          if [[ "$EVENT_NAME" == "push" ]] && git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            mapfile -t changed_files < <(git diff --name-only HEAD~1 HEAD)
+            if [[ ${#changed_files[@]} -gt 0 ]]; then
+              only_rebase=true
+              for f in "${changed_files[@]}"; do
+                if [[ "$f" != "patches/privacy.patch" && "$f" != "patches/privacy.base" ]]; then
+                  only_rebase=false
+                  break
+                fi
+              done
+              if [[ "$only_rebase" == "true" ]]; then
+                if gh release list --repo "$GITHUB_REPOSITORY" --limit 50 --json tagName \
+                  | jq -e --arg p "patcher-${version}-" 'any(.[]; .tagName | startswith($p))' >/dev/null; then
+                  echo "::notice::Commit only updated patches/privacy.{patch,base} and a patcher-${version}-* release already exists; skipping duplicate release."
+                  echo "publish=false" >> "$GITHUB_OUTPUT"
+                  exit 0
+                fi
+              fi
+            fi
+          fi
+
+          # Cron backoff when the exact upstream tag + commit conflict is already reported.
+          if [[ "$EVENT_NAME" == "schedule" ]]; then
+            marker="<!-- blocked: tag=${tag} sha=${GITHUB_SHA} -->"
+            blocked=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label auto-adaptation --limit 50 --json number,body \
+              | jq -r --arg m "$marker" '[.[] | select((.body // "") | contains($m))][0].number // empty')
+            if [[ -n "$blocked" ]]; then
+              echo "::notice::Skipping scheduled build for $tag at $GITHUB_SHA; conflict already reported in issue #$blocked."
+              echo "publish=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Fast-fail patch adaptation check
+        id: adapt
+        if: steps.prepare.outputs.publish == 'true'
+        shell: bash
+        env:
+          UPSTREAM_TAG: ${{ steps.prepare.outputs.upstream_tag }}
+          PATCH_BASE: ${{ steps.prepare.outputs.patch_base }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/horizon-rust/horizon.git upstream
+          upstream_commit=$(git -C upstream rev-parse HEAD)
+          echo "upstream_commit=$upstream_commit" >> "$GITHUB_OUTPUT"
+
+          log_file=$(mktemp -t horizon-adapt-XXXXXX.log)
+          mode_file=$(mktemp -t horizon-patch-mode-XXXXXX)
+          body_file=$(mktemp -t horizon-adapt-body-XXXXXX.md)
+          trap 'rm -f "$log_file" "$mode_file" "$body_file"' EXIT
+
+          set +e
+          (
+            set -euo pipefail
+            python3 -m unittest discover -s tests -p test_apply_patch.py -v
+            base=$(tr -d '\r\n' < patches/privacy.base)
+            python3 tests/apply_patch.py upstream patches/privacy.patch "$base" --mode-file "$mode_file"
+            python3 -m unittest discover -s tests -p test_apply_rules.py -v
+            python3 tests/apply_rules.py upstream patches/overlay
+            python3 -m unittest discover -s tests -p test_apply_translations.py -v
+            python3 tests/apply_translations.py upstream/launcher/lang patches/translations.json
+            python3 -m unittest discover -s tests -p test_prune_translations.py -v
+            python3 tests/prune_translations.py upstream/launcher/lang
+            pwsh -NoProfile -File ./tests/no-launcher-patcher-ui.ps1 -Source upstream/launcher/src
+            pwsh -NoProfile -File ./tests/no-partner.ps1 -Source upstream/launcher/src
+          ) 2>&1 | tee "$log_file"
+          adapt_rc=${PIPESTATUS[0]}
+          set -e
+
+          if [[ "$adapt_rc" -ne 0 ]]; then
+            if [[ "$EVENT_NAME" == "schedule" ]]; then
+              gh label create auto-adaptation --repo "$GITHUB_REPOSITORY" --color D93F0B --description "Upstream adaptation conflicts requiring manual review" 2>/dev/null || true
+              marker="<!-- blocked: tag=${UPSTREAM_TAG} sha=${GITHUB_SHA} -->"
+              title="Adaptation needed for ${UPSTREAM_TAG}"
+              snippet=$(tail -n 60 "$log_file")
+              compare_url="https://github.com/horizon-rust/horizon/compare/${PATCH_BASE}...${UPSTREAM_TAG}"
+              run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+              cat <<EOF > "$body_file"
+          ${marker}
+          Automated adaptation failed for upstream \`${UPSTREAM_TAG}\` (\`${upstream_commit}\`) against commit \`${GITHUB_SHA}\`.
+
+          - Compare upstream: ${compare_url}
+          - Failed run: ${run_url}
+          - Local checkout command:
+            \`\`\`bash
+            python tools/patch_tool.py checkout ../horizon-upstream --tag ${UPSTREAM_TAG}
+            \`\`\`
+
+          <details>
+          <summary>Error output (last 60 lines)</summary>
+
+          \`\`\`text
+          ${snippet}
+          \`\`\`
+
+          </details>
+          EOF
+              existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label auto-adaptation --limit 50 --json number | jq -r '.[0].number // empty')
+              if [[ -n "$existing" ]]; then
+                gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body_file"
+                echo "::notice::Updated existing auto-adaptation issue #${existing} for ${UPSTREAM_TAG}."
+              else
+                gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label auto-adaptation --body-file "$body_file"
+                echo "::notice::Created auto-adaptation issue for ${UPSTREAM_TAG}."
+              fi
+            fi
+            exit 1
+          fi
+
+          apply_mode=$(tr -d '\r\n' < "$mode_file")
+          echo "apply_mode=$apply_mode" >> "$GITHUB_OUTPUT"
+          echo "Patch adaptation succeeded (mode: ${apply_mode})."
 
   # Run the full launcher test suite in parallel on ubuntu-latest (debug profile + sccache)
   # so tests never block or force a rebuild of the Windows release binary.
@@ -78,9 +212,13 @@ jobs:
         run: |
           set -euo pipefail
           git -c core.autocrlf=false clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/horizon-rust/horizon.git upstream
+          mode_file=$(mktemp -t horizon-patch-mode-XXXXXX)
+          trap 'rm -f "$mode_file"' EXIT
           python3 -m unittest discover -s tests -p test_apply_patch.py -v
           base=$(tr -d '\r\n' < patches/privacy.base)
-          python3 tests/apply_patch.py upstream patches/privacy.patch "$base"
+          python3 tests/apply_patch.py upstream patches/privacy.patch "$base" --mode-file "$mode_file"
+          python3 -m unittest discover -s tests -p test_apply_rules.py -v
+          python3 tests/apply_rules.py upstream patches/overlay
           python3 -m unittest discover -s tests -p test_apply_translations.py -v
           python3 tests/apply_translations.py upstream/launcher/lang patches/translations.json
           python3 -m unittest discover -s tests -p test_prune_translations.py -v
@@ -185,7 +323,7 @@ jobs:
         shell: pwsh
         run: |
           $dir = (Resolve-Path release-assets).Path
-          cargo run --release --locked --manifest-path upstream/Cargo.toml -p horizon-release-sign -- verify --tag $env:UPSTREAM_TAG $dir
+          cargo run --locked --manifest-path upstream/Cargo.toml -p horizon-release-sign -- verify --tag $env:UPSTREAM_TAG $dir
           if ($LASTEXITCODE -ne 0) { throw 'Upstream signature or checksum verification failed' }
           Expand-Archive release-assets/horizon-launcher-windows-x64.zip -DestinationPath official
           $sha = (Get-FileHash official/horizon-launcher.exe -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -194,12 +332,14 @@ jobs:
           if ($setupSha -ne $sha) { throw 'Official setup differs from verified x64 launcher; manual review required' }
           "OFFICIAL_SHA256=$sha" >> $env:GITHUB_ENV
           "official_sha256=$sha" >> $env:GITHUB_OUTPUT
-      - name: Apply source patch, translations, and safety guards
+      - name: Apply source patch, overlay rules, translations, and safety guards
         shell: pwsh
         run: |
           $base = (Get-Content patches/privacy.base -Raw).Trim()
           python tests/apply_patch.py upstream patches/privacy.patch $base
           if ($LASTEXITCODE -ne 0) { throw 'Automatic patch adaptation failed: manual review required' }
+          python tests/apply_rules.py upstream patches/overlay
+          if ($LASTEXITCODE -ne 0) { throw 'Could not apply deterministic privacy rules safely' }
           python tests/apply_translations.py upstream/launcher/lang patches/translations.json
           if ($LASTEXITCODE -ne 0) { throw 'Could not apply privacy translations safely' }
           python tests/prune_translations.py upstream/launcher/lang
@@ -210,10 +350,16 @@ jobs:
         id: launcher-key
         shell: pwsh
         run: |
+          git -C upstream -c core.autocrlf=false add -A
+          if ($LASTEXITCODE -ne 0) { throw 'Could not stage patched upstream tree' }
+          $patchedTree = (git -C upstream write-tree).Trim()
+          if ($LASTEXITCODE -ne 0 -or -not $patchedTree) { throw 'Could not compute patched upstream tree hash' }
+          git -C upstream reset --quiet
+          if ($LASTEXITCODE -ne 0) { throw 'Could not reset patched upstream index' }
           $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:HORIZON_MSA_CLIENT_ID`n$env:HORIZON_TELEMETRY_URL`n$env:RUSTFLAGS")
           $sha = [Security.Cryptography.SHA256]::Create()
           $key = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
-          "cache_key=launcher-win-v5-${{ env.UPSTREAM_COMMIT }}-${{ env.OFFICIAL_SHA256 }}-${{ hashFiles('patches/privacy.patch', 'patches/privacy.base', 'patches/translations.json', 'tests/apply_patch.py', 'tests/test_apply_patch.py', 'tests/apply_translations.py', 'tests/test_apply_translations.py', 'tests/prune_translations.py', 'tests/test_prune_translations.py', 'tests/no-launcher-patcher-ui.ps1', 'tests/no-partner.ps1') }}-$key" >> $env:GITHUB_OUTPUT
+          "cache_key=launcher-win-v6-${{ env.OFFICIAL_SHA256 }}-$patchedTree-$key" >> $env:GITHUB_OUTPUT
       - name: Test verified PR artifact rules
         shell: pwsh
         run: |
@@ -402,6 +548,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      issues: write
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
@@ -411,5 +558,116 @@ jobs:
           name: tested-patcher
           path: dist
       - name: Publish tested Windows executable
+        shell: bash
         run: |
           gh release create "$RELEASE_TAG" dist/HorizonPatcher.exe --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest --title "$RELEASE_TAG" --notes "Automated build. See the repository README for compatibility and security limitations."
+      - name: Close resolved auto-adaptation issues
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_url=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json url -q .url)
+          numbers=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label auto-adaptation --limit 50 --json number -q '.[].number')
+          for n in $numbers; do
+            gh issue close "$n" --repo "$GITHUB_REPOSITORY" --comment "Resolved by published release [${RELEASE_TAG}](${release_url})."
+            echo "::notice::Closed resolved auto-adaptation issue #${n}."
+          done
+
+  auto-rebase:
+    needs: [prepare, build, publish]
+    if: needs.prepare.outputs.publish == 'true' && needs.build.result == 'success' && needs.publish.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.prepare.outputs.upstream_commit != needs.prepare.outputs.patch_base
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ secrets.AUTO_REBASE_TOKEN || github.token }}
+      HAS_AUTO_REBASE_TOKEN: ${{ secrets.AUTO_REBASE_TOKEN != '' && 'true' || 'false' }}
+      UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
+      UPSTREAM_COMMIT: ${{ needs.prepare.outputs.upstream_commit }}
+      PATCH_BASE: ${{ needs.prepare.outputs.patch_base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.AUTO_REBASE_TOKEN || github.token }}
+          persist-credentials: true
+      - name: Rebase privacy.patch and open or update PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -c core.autocrlf=false clone --depth 1 --branch "$UPSTREAM_TAG" https://github.com/horizon-rust/horizon.git upstream
+          resolved_commit=$(git -C upstream rev-parse HEAD)
+          if [[ "$resolved_commit" != "$UPSTREAM_COMMIT" ]]; then
+            echo "::warning::Upstream tag ${UPSTREAM_TAG} moved from ${UPSTREAM_COMMIT} to ${resolved_commit}; skipping auto-rebase."
+            exit 0
+          fi
+
+          mode_file=$(mktemp -t horizon-rebase-mode-XXXXXX)
+          pr_body_file=$(mktemp -t horizon-rebase-pr-XXXXXX.md)
+          trap 'rm -f "$mode_file" "$pr_body_file"' EXIT
+
+          python3 tests/apply_patch.py upstream patches/privacy.patch "$PATCH_BASE"
+          git -C upstream -c core.autocrlf=false add -A
+          git -C upstream -c core.autocrlf=false diff --cached --binary --full-index --output="$PWD/patches/privacy.patch" HEAD
+          printf '%s\n' "$UPSTREAM_COMMIT" > patches/privacy.base
+
+          # Verify the refreshed patch applies directly and passes the full pipeline cleanly.
+          git -C upstream reset --hard HEAD
+          git -C upstream clean -fd
+          python3 tests/apply_patch.py upstream patches/privacy.patch "$UPSTREAM_COMMIT" --mode-file "$mode_file"
+          apply_mode=$(tr -d '\r\n' < "$mode_file")
+          if [[ "$apply_mode" != "direct" ]]; then
+            echo "::error::Expected rebased patch to apply directly, got '${apply_mode}'"
+            exit 1
+          fi
+          python3 tests/apply_rules.py upstream patches/overlay
+          python3 tests/apply_translations.py upstream/launcher/lang patches/translations.json
+          python3 tests/prune_translations.py upstream/launcher/lang
+          pwsh -NoProfile -File ./tests/no-launcher-patcher-ui.ps1 -Source upstream/launcher/src
+          pwsh -NoProfile -File ./tests/no-partner.ps1 -Source upstream/launcher/src
+
+          if git diff --quiet patches/privacy.patch patches/privacy.base; then
+            echo "No changes in patches/privacy.patch or patches/privacy.base; nothing to push."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B auto-rebase/latest
+          git add patches/privacy.patch patches/privacy.base
+          git commit -m "chore(rebase): rebase privacy.patch onto ${UPSTREAM_TAG}"
+          git push --force origin HEAD:refs/heads/auto-rebase/latest
+
+          pr_title="chore(rebase): rebase privacy.patch onto ${UPSTREAM_TAG}"
+          cat <<EOF > "$pr_body_file"
+          Automated rebase of \`patches/privacy.patch\` and \`patches/privacy.base\` onto \`${UPSTREAM_TAG}\` (\`${UPSTREAM_COMMIT}\`, previously \`${PATCH_BASE}\`).
+
+          - Verified direct apply (\`apply_patch.py\` mode: \`direct\`)
+          - Verified \`apply_rules.py\`, \`apply_translations.py\`, \`prune_translations.py\`, and both PowerShell guards
+          EOF
+
+          existing_pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head auto-rebase/latest --base main --state open --json number -q '.[0].number // empty' || true)
+          pr_number="$existing_pr"
+          if [[ -n "$existing_pr" ]]; then
+            if gh pr edit "$existing_pr" --repo "$GITHUB_REPOSITORY" --title "$pr_title" --body-file "$pr_body_file"; then
+              echo "::notice::Updated auto-rebase PR #${existing_pr} for ${UPSTREAM_TAG}."
+            else
+              echo "::notice::Pushed auto-rebase/latest but could not update PR #${existing_pr} (token may lack PR write permission)."
+            fi
+          else
+            if created_url=$(gh pr create --repo "$GITHUB_REPOSITORY" --head auto-rebase/latest --base main --title "$pr_title" --body-file "$pr_body_file" 2>&1); then
+              echo "::notice::Created auto-rebase PR: ${created_url}"
+              pr_number=$(gh pr list --repo "$GITHUB_REPOSITORY" --head auto-rebase/latest --base main --state open --json number -q '.[0].number // empty' || true)
+            else
+              echo "::notice::Pushed branch auto-rebase/latest, but could not create PR automatically (${created_url}). Create it manually or configure AUTO_REBASE_TOKEN with pull_requests:write permission."
+            fi
+          fi
+
+          if [[ "$HAS_AUTO_REBASE_TOKEN" == "true" && -n "$pr_number" ]]; then
+            if gh pr merge "$pr_number" --repo "$GITHUB_REPOSITORY" --auto --squash; then
+              echo "::notice::Enabled auto-merge (squash) on PR #${pr_number}."
+            else
+              echo "::notice::Could not enable auto-merge on PR #${pr_number}."
+            fi
+          fi
