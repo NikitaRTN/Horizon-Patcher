@@ -1,5 +1,5 @@
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981557e85dc 100644
+index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02c7770614 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -7,7 +7,7 @@
@@ -11,19 +11,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
  //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
  //!
  //! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
-@@ -22,9 +22,9 @@ use std::sync::{Mutex, OnceLock};
- use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
- 
- /// The keychain service name every secret is stored under.
--pub const SERVICE: &str = "dev.playhorizon.launcher";
-+pub const SERVICE: &str = "dev.playhorizon.launcher.privacy-patcher";
- const SCOPE: &str = "XboxLive.signin offline_access";
--pub const NOT_CONFIGURED: &str = "This build of the launcher has no Microsoft sign-in (HORIZON_MSA_CLIENT_ID), so it can't start the game.";
-+pub const NOT_CONFIGURED: &str = "Microsoft sign-in is not configured in this build (HORIZON_MSA_CLIENT_ID). Offline play can use your existing Minecraft files.";
- /// What every Play says while no account in the launcher owns the game.
- pub const NEEDS_OWNER: &str =
-     "Sign in with a Microsoft account that owns Minecraft: Java Edition to play";
-@@ -2703,14 +2703,33 @@ pub fn in_secrets_file() -> bool {
+@@ -2399,14 +2399,33 @@ pub fn in_secrets_file() -> bool {
  #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
  pub struct Accounts {
      pub accounts: Vec<Account>,
@@ -64,7 +52,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
  
  /// The secrets an account keeps in `store`, if it still has them there.
  fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
-@@ -2721,6 +2740,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
+@@ -2417,6 +2436,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
          .and_then(|s| serde_json::from_str(&s).ok())
  }
  
@@ -77,7 +65,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
  impl Accounts {
      pub(crate) fn path() -> PathBuf {
          crate::backend::data_dir().join("accounts.json")
-@@ -2757,16 +2782,6 @@ impl Accounts {
+@@ -2453,16 +2478,6 @@ impl Accounts {
              let _ = std::fs::remove_file(&tmp);
              return Err(e.to_string());
          }
@@ -94,7 +82,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
          Ok(())
      }
      /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
-@@ -2785,19 +2800,18 @@ impl Accounts {
+@@ -2481,19 +2496,18 @@ impl Accounts {
          // A changed profile still goes through the lock below and is merged into the list
          // as it is then, so sign-ins and sign-outs meanwhile stay.
          let saved = Self::load_from(path);
@@ -126,7 +114,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
          if unchanged {
              return Ok(());
          }
-@@ -2806,7 +2820,7 @@ impl Accounts {
+@@ -2502,7 +2516,7 @@ impl Accounts {
          for account in &self.accounts {
              saved.update(account.clone());
          }
@@ -135,7 +123,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
              saved.selected = self
                  .selected
                  .clone()
-@@ -2854,7 +2868,7 @@ impl Accounts {
+@@ -2550,7 +2564,7 @@ impl Accounts {
          Ok(())
      }
      /// Whether an account here owned the game at its last check (the keychain's answer, no
@@ -143,8 +131,8 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
 +    /// request): what Play and offline names need.
      pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
          // The selected account first: it owning the game ends the search after one account's
-         // item — every account's item read can ask for the keychain (macOS, #4912).
-@@ -2880,15 +2894,112 @@ impl Accounts {
+         // item, without waiting for any other keychain reads.
+@@ -2576,15 +2590,112 @@ impl Accounts {
          store.any_matching(&rest, &mut owns)
      }
  
@@ -262,7 +250,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      /// A renewed profile (its name or skin changed) in place of the old one; who plays stays.
      fn update(&mut self, account: Account) {
          if let Some(a) = self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
-@@ -2915,8 +3026,9 @@ impl Accounts {
+@@ -2611,8 +2722,9 @@ impl Accounts {
          Ok(accounts)
      }
  
@@ -274,7 +262,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
          store.delete(uuid)?;
          self.accounts.retain(|a| a.uuid != uuid);
          if self.selected.as_deref() == Some(uuid) {
-@@ -2929,9 +3041,8 @@ impl Accounts {
+@@ -2625,9 +2737,8 @@ impl Accounts {
  /// No account in the launcher owns Minecraft: Java Edition: the game must not start.
  #[derive(Debug, Default, PartialEq)]
  pub struct NoOwner {
@@ -286,7 +274,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      pub keyring: Option<String>,
  }
  impl std::fmt::Display for NoOwner {
-@@ -2961,8 +3072,8 @@ impl NoOwner {
+@@ -2657,8 +2768,8 @@ impl NoOwner {
  /// The owner gate's pass for one launch.
  #[derive(Debug, Default)]
  pub struct Launch {
@@ -297,7 +285,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      pub session: Option<(Account, Secrets)>,
      /// Why the selected account plays without its session this time.
      pub offline: Option<String>,
-@@ -3177,37 +3288,45 @@ fn launch_inner(
+@@ -2867,37 +2978,45 @@ fn launch_inner(
      }
  }
  
@@ -367,7 +355,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      }
  }
  
-@@ -3444,14 +3563,19 @@ pub struct GameSession {
+@@ -3184,14 +3303,19 @@ pub struct GameSession {
  }
  
  /// The owner gate for the game about to start, then the selected account's session in a file
@@ -389,7 +377,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      )?;
      let env = split_sessions(
          game_home,
-@@ -3468,7 +3592,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
+@@ -3208,7 +3332,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
  /// plays changes for this launch only, so several games can play as several accounts at once
  /// (#4952). What the services renewed (tokens, names, skins) is still kept; which account
  /// `account select` picked is not touched.
@@ -398,7 +386,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      let mut accounts = Accounts::load();
      let pass = launch_as(
          &Endpoints::live(),
-@@ -3498,13 +3622,21 @@ fn launch_as(
+@@ -3238,13 +3362,21 @@ fn launch_as(
      client_id: Option<&str>,
      store: &dyn SecretStore,
      accounts: &mut Accounts,
@@ -425,7 +413,7 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
      pass
  }
  
-@@ -3531,7 +3663,7 @@ fn split_sessions(
+@@ -3271,7 +3403,7 @@ fn split_sessions(
      playing: Option<&str>,
  ) -> Vec<(&'static str, String)> {
      if splitscreen_on(game_home) {
@@ -435,10 +423,10 @@ index f6700c1f1ef30e3eb54018520a337a3ed9c5d635..08fad627ce9ec130cc87129d86544981
          let env = account_sessions(
              &Endpoints::live(),
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418ee60b3e1b 100644
+index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644a0312dbd 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
-@@ -785,8 +785,8 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
+@@ -815,8 +815,8 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
          .unwrap()
          .starts_with("Alex is no longer signed in"));
      assert_eq!(pass.owner.unwrap().0.name, "Notch");
@@ -449,72 +437,7 @@ index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418e
      accounts.selected = None;
      m.lock().unwrap().log.clear();
      let pass = launch_fresh(&ep, Some("test-client"), &store, &mut accounts).unwrap();
-@@ -807,34 +807,40 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
- }
- 
- #[test]
--fn the_game_plays_only_as_an_account_that_owns_it() {
-+fn offline_names_play_only_beside_an_owner() {
-     let store = MemoryStore::default();
--    let (_, ep) = mock(|_| {});
--    // No account: no game.
--    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut Accounts::default());
--    assert_eq!(refused.unwrap_err(), NoOwner::default());
--    // An owner, none selected: it plays, with its session.
-+    let mut accounts = Accounts::default();
-+    let refused = accounts.play_as(&store, Player::Offline("Builder_1".into()));
-+    assert_eq!(refused.unwrap_err(), OFFLINE_NEEDS_OWNER);
-+    assert!(accounts.offline.is_empty());
-     let mut accounts = signed_in(&store, &secrets("mc-token", true));
--    accounts.selected = None;
--    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
--    assert_eq!(pass.session.unwrap().0.name, "Notch");
--    assert_eq!(accounts.selected.as_deref(), Some(UUID));
--    // Another account plays: Notch owning the game doesn't let it play under a name of its own.
--    accounts.accounts.push(Account {
--        uuid: "other".into(),
--        name: "Alex".into(),
--        skin: None,
--        cape: None,
--    });
--    accounts.play_as("other").unwrap();
--    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap_err();
--    assert!(refused
--        .to_string()
--        .starts_with("Alex is no longer signed in"));
--    // The services say the account that plays doesn't own the game.
-+    accounts
-+        .play_as(&store, Player::Offline("Builder_1".into()))
-+        .unwrap();
-+    // Signing the last owner out keeps the name, which no longer plays.
-+    accounts.remove(&store, UUID).unwrap();
-+    assert_eq!(accounts.offline, ["Builder_1"]);
-+    assert_eq!(accounts.player(), Player::Offline("Builder_1".into()));
-+    assert!(!accounts.has_owner(&store));
-+    let (_, ep) = mock(|_| {});
-+    assert!(launch(&ep, Some("test-client"), &store, &mut accounts).is_err());
-+    assert!(accounts
-+        .play_as(&store, Player::Offline("Builder_2".into()))
-+        .is_err());
-+}
-+
-+#[test]
-+fn the_developer_option_off_is_the_owner_gate() {
-+    let store = MemoryStore::default();
-+    let mut accounts = Accounts::default();
-+    let refused = accounts.play_as_with(&store, Player::Offline("Builder_1".into()), false);
-+    assert_eq!(refused.unwrap_err(), OFFLINE_NEEDS_OWNER);
-+    assert_eq!(accounts, Accounts::default());
-     let (_, ep) = mock(|m| m.owns_game = false);
-+    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts, false);
-+    assert_eq!(refused.unwrap_err(), NoOwner::default());
-     let mut accounts = signed_in(&store, &secrets("mc-token", true));
--    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts);
-+    let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts, false);
-     assert_eq!(refused.unwrap_err(), NoOwner::default());
- }
- 
-@@ -854,7 +860,7 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
+@@ -879,7 +879,7 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
      };
      let mut accounts = signed_in(&store, &stale);
      let refusing = Refusing(store);
@@ -523,158 +446,16 @@ index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418e
      assert!(pass.session.is_some(), "the verified session plays");
      assert!(pass.unsaved.is_some(), "and says the save failed");
      let _ = take_unsaved();
-@@ -882,7 +888,7 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
-         cape: None,
-     });
+@@ -902,7 +902,7 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
+         .unwrap();
+     accounts.accounts.push(plain_account("other", "Alex"));
      let refusing = Refusing(store);
 -    let refused = launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts).unwrap_err();
 +    let refused = launch_for_game(&ep, Some("test-client"), &refusing, &mut accounts, false).unwrap_err();
      assert!(
          refused.to_string().starts_with("This account doesn't own"),
          "{refused}"
-@@ -891,43 +897,33 @@ fn the_owner_gate_trusts_this_launch_when_the_save_fails() {
- }
- 
- #[test]
--fn files_from_launchers_with_offline_names_load_and_lose_them_on_save() {
--    let dir = std::env::temp_dir().join(format!("horizon-old-offline-{}", std::process::id()));
--    let _ = std::fs::remove_dir_all(&dir);
--    std::fs::create_dir_all(dir.join("skins")).unwrap();
-+fn the_developer_option_plays_offline_names_without_an_owner() {
-     let store = MemoryStore::default();
--    let mut old = serde_json::to_value(signed_in(&store, &secrets("mc-token", true))).unwrap();
--    old["selected"] = serde_json::Value::Null;
--    old["offline"] = serde_json::json!(["Builder_1"]);
--    old["offline_selected"] = serde_json::json!("Builder_1");
--    old["looks"] =
--        serde_json::json!({ "builder_1": { "skin": true, "cape": true, "model": "slim" } });
--    let path = dir.join("accounts.json");
--    std::fs::write(&path, old.to_string()).unwrap();
--    for file in ["builder_1.png", "builder_1.cape.png"] {
--        std::fs::write(dir.join("skins").join(file), b"png").unwrap();
--    }
--    let mut accounts = Accounts::load_from(&path);
--    assert_eq!(accounts.accounts, vec![notch()]);
--    assert!(accounts.selected().is_none());
--    // The account plays, and the save drops the names, their looks and their files.
-+    let mut accounts = Accounts::default();
-+    accounts
-+        .play_as_with(&store, Player::Offline("Builder_1".into()), true)
-+        .unwrap();
-+    assert_eq!(accounts.player(), Player::Offline("Builder_1".into()));
-+    assert_eq!(accounts.name_arg(), Some("Builder_1"));
-+    // The game starts offline: no request, no session, and no owner to download the game for.
-+    let (m, ep) = mock(|_| {});
-+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts, true).unwrap();
-+    assert!(pass.session.is_none() && pass.owner.is_none() && pass.offline.is_none());
-+    assert!(m.lock().unwrap().log.is_empty());
-+    // Beside an account the services say doesn't own the game: the same, still no owner.
-+    let (_, ep) = mock(|m| m.owns_game = false);
-+    let mut accounts = signed_in(&store, &secrets("mc-token", true));
-+    accounts
-+        .play_as_with(&store, Player::Offline("Builder_1".into()), true)
-+        .unwrap();
-+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts, true).unwrap();
-+    assert!(pass.session.is_none() && pass.owner.is_none());
-+    assert!(!accounts.has_owner(&store));
-+    // A real owner is still found and brings what it brings without the option.
-     let (_, ep) = mock(|_| {});
--    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
--    assert_eq!(pass.session.unwrap().0.uuid, UUID);
--    accounts.save_to(&path).unwrap();
--    let saved: serde_json::Value =
--        serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
--    assert_eq!(
--        saved,
--        serde_json::json!({ "accounts": accounts.accounts, "selected": UUID })
--    );
--    assert!(!dir.join("skins").exists());
--    // The developer option of 0.2.58 reads as nothing and is not written back.
--    let settings = crate::backend::Settings::parse(r#"{"dev_offline": true, "keep_versions": 3}"#);
--    let saved = serde_json::to_value(&settings).unwrap();
--    assert!(saved.get("dev_offline").is_none(), "{saved}");
--    assert_eq!(saved["keep_versions"], 3);
--    let _ = std::fs::remove_dir_all(&dir);
-+    let mut accounts = signed_in(&store, &secrets("mc-token", true));
-+    let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts, true).unwrap();
-+    assert_eq!(pass.owner.unwrap().0.name, "Notch");
- }
- 
- #[test]
-@@ -1754,7 +1750,11 @@ fn client_id_is_configuration() {
- }
- 
- #[test]
--fn play_as_picks_a_signed_in_account() {
-+fn offline_names_switch_with_accounts() {
-+    let store = MemoryStore::default();
-+    store
-+        .set("abc", &serde_json::to_string(&secrets("t", true)).unwrap())
-+        .unwrap();
-     let mut a = Accounts {
-         accounts: vec![Account {
-             uuid: "abc".into(),
-@@ -1762,15 +1762,53 @@ fn play_as_picks_a_signed_in_account() {
-             skin: None,
-             cape: None,
-         }],
-+        selected: Some("abc".into()),
-         ..Accounts::default()
-     };
--    a.play_as("abc").unwrap();
--    assert_eq!(a.selected().unwrap().name, "Ludo");
--    assert!(a.play_as("zzz").is_err());
--    assert_eq!(a.selected.as_deref(), Some("abc"));
--    // An accounts.json written now has nothing but the accounts and who plays.
-+    assert_eq!(a.player(), Player::Microsoft("abc".into()));
-+    assert_eq!(a.name_arg(), None);
-+    a.play_as(&store, Player::Offline("Builder_1".into()))
-+        .unwrap();
-+    assert_eq!(a.player(), Player::Offline("Builder_1".into()));
-+    assert_eq!(a.name_arg(), Some("Builder_1"));
-+    // Kept once, as first written, whatever the case.
-+    a.play_as(&store, Player::Offline("builder_1".into()))
-+        .unwrap();
-+    assert_eq!(a.offline, ["Builder_1"]);
-+    assert_eq!(a.name_arg(), Some("Builder_1"));
-+    assert!(a.add_offline("no spaces").is_err());
-+    assert!(a.add_offline("ab").is_err());
-+    assert!(a.add_offline("seventeen_letters").is_err());
-+    a.play_as(&store, Player::Microsoft("abc".into())).unwrap();
-+    assert_eq!(a.name_arg(), None, "an account plays with its own name");
-+    assert!(a.play_as(&store, Player::Microsoft("zzz".into())).is_err());
-+    a.play_as(&store, Player::Offline("Builder_1".into()))
-+        .unwrap();
-+    // Forgetting drops the look and the name's skin and cape files too.
-+    let dir = std::env::temp_dir().join(format!("horizon-accounts-{}", std::process::id()));
-+    let _ = std::fs::remove_dir_all(&dir);
-+    std::fs::create_dir_all(&dir).unwrap();
-+    let (skin, cape) = crate::skins::files(&dir, "builder_1");
-+    std::fs::write(&skin, b"skin").unwrap();
-+    std::fs::write(&cape, b"cape").unwrap();
-+    a.looks.insert(
-+        "builder_1".into(),
-+        crate::skins::Look {
-+            skin: true,
-+            cape: true,
-+            ..crate::skins::Look::default()
-+        },
-+    );
-+    a.remove_offline("BUILDER_1", &dir).unwrap();
-+    assert_eq!(a.player(), Player::GameName);
-+    assert!(a.looks.is_empty() && !skin.exists() && !cape.exists());
-+    let _ = std::fs::remove_dir_all(&dir);
-+    assert!(a.remove_offline("Builder_1", &dir).is_err());
-+    // An accounts.json from before offline names reads as it was, and writes nothing new.
-+    let old: Accounts = serde_json::from_str(r#"{"accounts":[],"selected":null}"#).unwrap();
-+    assert_eq!(old.player(), Player::GameName);
-     assert_eq!(
--        serde_json::to_string(&Accounts::default()).unwrap(),
-+        serde_json::to_string(&old).unwrap(),
-         r#"{"accounts":[],"selected":null}"#
-     );
- }
-@@ -3616,7 +3654,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
+@@ -3280,7 +3280,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
  }
  
  #[test]
@@ -683,7 +464,7 @@ index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418e
      let store = MemoryStore::default();
      let mut accounts = signed_in(&store, &secrets("old", true));
      let mut other = notch();
-@@ -3636,6 +3674,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
+@@ -3300,6 +3300,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
      .unwrap();
      assert_eq!(accounts.selected.as_deref(), Some(other.uuid.as_str()));
      assert_eq!(kept(&store).minecraft_token, "renewed");
@@ -704,10 +485,10 @@ index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418e
  }
  
  #[test]
-@@ -3760,26 +3812,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
-         skin: None,
-         cape: None,
-     });
+@@ -3419,26 +3433,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+     let mut accounts = signed_in(&store, &secrets("mc-token", true));
+     let alex = "0f22b7ed5e3d4a2c9bfe2f6f8f1f6a01";
+     accounts.accounts.push(plain_account(alex, "Alex"));
 -    // This launch plays as Alex: it is Alex who is told to sign in again (Notch owning the game
 -    // doesn't let Alex play), and Notch is still the one `account select` picked.
 -    let refused = launch_as(&offline(), Some("test-client"), &store, &mut accounts, alex);
@@ -748,41 +529,51 @@ index 06f2371d8868abd0cae0fc3f93507a39845c2616..64a6cc786cf6a0429d5b2c3a372c418e
  }
  
  #[test]
-@@ -4645,3 +4703,29 @@ fn unexpired_token_returning_401_is_refreshed_and_retried() {
-         2
-     );
- }
-+
-+#[test]
-+fn saving_keeps_offline_selection_and_skins_during_late_renewal() {
-+    let store = MemoryStore::default();
-+    let dir = std::env::temp_dir().join(format!("horizon-offline-safe-save-{}", std::process::id()));
-+    let _ = std::fs::remove_dir_all(&dir);
-+    let skins = dir.join("skins");
-+    std::fs::create_dir_all(&skins).unwrap();
-+    let (skin, cape) = crate::skins::files(&skins, "builder_1");
-+    std::fs::write(&skin, b"skin").unwrap();
-+    std::fs::write(&cape, b"cape").unwrap();
-+    let file = dir.join("accounts.json");
-+    let before = signed_in(&store, &secrets("mc-token", true));
-+    before.save_to(&file).unwrap();
-+    let renewed = Accounts::load_from(&file);
-+    let mut now = Accounts::load_from(&file);
-+    now.play_as(&store, Player::Offline("Builder_1".into())).unwrap();
-+    now.save_to(&file).unwrap();
-+    renewed.save_renewed_to(&store, &file).unwrap();
-+    let saved = Accounts::load_from(&file);
-+    assert_eq!(saved.player(), Player::Offline("Builder_1".into()));
-+    assert_eq!(std::fs::read(&skin).unwrap(), b"skin");
-+    assert_eq!(std::fs::read(&cape).unwrap(), b"cape");
-+    assert!(!file.with_extension(format!("json.{}.tmp", std::process::id())).exists());
-+    let _ = std::fs::remove_dir_all(&dir);
-+}
+@@ -4338,7 +4358,7 @@ mod mac_file {
+         assert!(!accounts.has_owner(&store));
+         let ep = offline();
+         assert_eq!(
+-            launch_for_game(&ep, None, &store, &mut accounts)
++            launch_for_game(&ep, None, &store, &mut accounts, false)
+                 .unwrap_err()
+                 .to_string(),
+             status.message
+@@ -4347,10 +4367,19 @@ mod mac_file {
+         accounts
+             .add(&store, other, &secrets("other", true))
+             .unwrap();
+-        accounts.play_as(UUID).unwrap();
++        accounts
++            .play_as(&store, Player::Microsoft(UUID.into()))
++            .unwrap();
+         assert!(accounts.has_owner(&store));
+         assert_eq!(
+-            launch_as(&ep, None, &store, &mut accounts, UUID).unwrap_err(),
++            launch_as(
++                &ep,
++                None,
++                &store,
++                &mut accounts,
++                &Player::Microsoft(UUID.into()),
++            )
++            .unwrap_err(),
+             status.message
+         );
+         assert_eq!(
+@@ -4370,7 +4399,7 @@ mod mac_file {
+         let next = FileStore::new(path.clone());
+         assert_eq!(accounts.accounts.len(), 2);
+         assert_eq!(session::status(&next, UUID).state, State::Ready);
+-        let session = launch_for_game(&ep, None, &next, &mut accounts)
++        let session = launch_for_game(&ep, None, &next, &mut accounts, false)
+             .unwrap()
+             .session
+             .unwrap();
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b8ed29bb4 100644
+index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594f578a609 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
-@@ -2565,6 +2565,7 @@ fn download_for_owner(
+@@ -2650,6 +2650,7 @@ fn download_for_owner(
      let mut accounts = account::Accounts::load();
      // Any account that owns the game may download it, not only the one that plays; a kept
      // trusted answer lets Play start but does not authorize a download, so ask afresh.
@@ -790,7 +581,7 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
      let pass = account::launch_fresh(
          &account::Endpoints::live(),
          account::client_id().as_deref(),
-@@ -2616,7 +2617,17 @@ pub fn java_game(
+@@ -2701,7 +2702,17 @@ pub fn java_game(
              instance.name
          )
      })?;
@@ -809,7 +600,7 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
      let minecraft = data_dir().join("minecraft");
      let id = mojang::relative(&game.minecraft)?;
      let natives = minecraft.join("natives").join(&id);
-@@ -2631,7 +2642,11 @@ pub fn java_game(
+@@ -2716,7 +2727,11 @@ pub fn java_game(
      if !marker.is_file() {
          let listed = crate::minecraft_versions::load()?;
          let version = listed.find(&game.minecraft)?;
@@ -822,7 +613,7 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
          fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))?;
      }
      // The Java the game needs, which also runs a loader's installer.
-@@ -6391,8 +6406,8 @@ mod tests {
+@@ -6560,8 +6575,8 @@ mod tests {
          assert!(asked.lock().unwrap().is_empty());
          let _ = fs::remove_dir_all(&dir);
  
@@ -833,7 +624,7 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
          let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
          let mut files = vec![src.clone()];
          let mut sources = Vec::new();
-@@ -6409,7 +6424,7 @@ mod tests {
+@@ -6578,7 +6593,7 @@ mod tests {
                  sources.push((name, in_tests, text));
              }
          }
@@ -842,7 +633,7 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
              .iter()
              .filter(|(_, tests, _)| !tests)
              .flat_map(|(name, _, text)| {
-@@ -6417,7 +6432,19 @@ mod tests {
+@@ -6586,7 +6601,19 @@ mod tests {
                      .map(move |_| name.as_str())
              })
              .collect();
@@ -862,7 +653,7 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
          let backend = &sources.iter().find(|(n, ..)| n == "backend.rs").unwrap().2;
          let body = |f: &str| {
              let start = backend.find(&format!("\nfn {f}(")).unwrap();
-@@ -6459,7 +6486,9 @@ pub fn {f}("
+@@ -6628,7 +6655,9 @@ pub fn {f}("
          ] {
              for (name, tests, text) in &sources {
                  assert!(
@@ -873,144 +664,11 @@ index cec86886b2ea54d7a6147b5f57bcb5a7198815b0..8a303577aa348079db2417a6e8c4400b
                      "{name} names {host}"
                  );
              }
-diff --git a/launcher/src/backend/developer_play.rs b/launcher/src/backend/developer_play.rs
-index b57493ee4b282bc442b0e46c4338bbb5d454879e..d933b69c6607128ba1cceb6145368a37274bf293 100644
---- a/launcher/src/backend/developer_play.rs
-+++ b/launcher/src/backend/developer_play.rs
-@@ -2,7 +2,7 @@
- use super::*;
- 
- /// [`client`], playing as `who` for this launch only (`play --account`).
--pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
-+pub fn client_as(tag: &str, who: Option<&account::Player>) -> Result<Command, String> {
-     Ok(client_as_with_recheck(tag, who)?.0)
- }
- 
-@@ -12,7 +12,7 @@ pub fn client_as(tag: &str, who: Option<&str>) -> Result<Command, String> {
- /// also when the game can't start.
- pub fn client_as_with_recheck(
-     tag: &str,
--    who: Option<&str>,
-+    who: Option<&account::Player>,
- ) -> Result<(Command, Option<String>), String> {
-     let client = client_leaving_unsaved(tag, who);
-     if let Some(e) = account::take_unsaved() {
-@@ -24,7 +24,7 @@ pub fn client_as_with_recheck(
- /// [`client_as_with_recheck`] for a caller that says [`account::take_unsaved`] itself.
- pub fn client_leaving_unsaved(
-     tag: &str,
--    who: Option<&str>,
-+    who: Option<&account::Player>,
- ) -> Result<(Command, Option<String>), String> {
-     if let Some(error) = game_architecture_launch_error(tag) {
-         return Err(error);
-@@ -44,7 +44,7 @@ pub fn client_leaving_unsaved(
-         }
-     } else {
-         let session = match who {
--            None => account::session_for_game(&game_home()).map_err(|refused| {
-+            None => account::session_for_game(&game_home(), true).map_err(|refused| {
-                 let category = if refused.keyring.is_some() {
-                     PlayStepFailure::Keyring
-                 } else {
-diff --git a/launcher/src/backend/settings.rs b/launcher/src/backend/settings.rs
-index e84e661c4efb4dbdc6fefc1a5a80b86b74521759..4781c95994fb8834572a9a3e0f6406d225d92080 100644
---- a/launcher/src/backend/settings.rs
-+++ b/launcher/src/backend/settings.rs
-@@ -203,6 +203,12 @@ pub struct Settings {
-     /// A hosted server's port is opened on the router by itself while it runs (`router_port`).
-     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-     pub router_port: bool,
-+    /// Developer options (hidden: seven clicks on the sidebar's launcher version reveal them):
-+    /// offline names play without an account that owns the game, in the window only
-+    /// (`account::Accounts::play_as_with`, `account::launch_for_game`). Never a download: the game still
-+    /// comes from the player's own install. Off by default, and absent from the file while off.
-+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-+    pub dev_offline: bool,
- }
- 
- /// Writes `bytes` to `path`, owner-only on Unix (`0600`): `settings.json` can hold a proxy's
-diff --git a/launcher/src/blocks_chrome.rs b/launcher/src/blocks_chrome.rs
-index f7da65626cf8bdeb4ee252199780a07f2ffe038f..6bbbeb4d8c4e3822604788fc2ce628da2d49b794 100644
---- a/launcher/src/blocks_chrome.rs
-+++ b/launcher/src/blocks_chrome.rs
-@@ -440,7 +440,11 @@ impl Launcher {
-                 .id("launcher-version")
-                 .px(px(8.))
-                 .pt(px(6.))
--                .child(trf("Launcher {version}", &[("version", backend::VERSION)])),
-+                .child(trf("Launcher {version}", &[("version", backend::VERSION)]))
-+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-+                    this.version_clicked();
-+                    cx.notify();
-+                })),
-         );
-         // Custom title bars carry the mark and name already.
-         let brand = (!titlebar::draws_brand(window)).then(|| {
-diff --git a/launcher/src/blocks_play.rs b/launcher/src/blocks_play.rs
-index 41f7145334674b991f458657517a4a8395caaca5..74159877342e355a518585d7ca8db8cc06c77d54 100644
---- a/launcher/src/blocks_play.rs
-+++ b/launcher/src/blocks_play.rs
-@@ -127,7 +127,7 @@ impl Launcher {
-         // Not prepared: an owner can have Horizon download Minecraft from Mojang; without an
-         // owner there is nothing to play, so signing in comes first.
-         let first = (!prepared && !self.preparing)
--            .then_some(self.owner)
-+            .then_some(self.owner_shown())
-             .flatten();
-         // No launcher folder with Minecraft on this computer: an owner needs none.
-         let no_install = self.settings.minecraft_dir.is_none();
-@@ -279,7 +279,7 @@ impl Launcher {
-         // account that owns the game (Play needs one), or offline. The glass look's top bar has
-         // Sign in with Microsoft and says Offline itself.
-         if !t.glass {
--            if self.owner == Some(false) {
-+            if self.owner_shown() == Some(false) {
-                 rows = rows.child(index_row(
-                     5,
-                     tr("Microsoft account"),
-diff --git a/launcher/src/blocks_settings.rs b/launcher/src/blocks_settings.rs
-index 0073ce07fd07166ff6e16a981a4e12679bbe201c..db65253e326698cf7f5ace7cb4d53749a49c849d 100644
---- a/launcher/src/blocks_settings.rs
-+++ b/launcher/src/blocks_settings.rs
-@@ -219,6 +219,7 @@ impl Launcher {
-             );
-         }
-         let (accounts, n) = self.account_rows(cx);
-+        let (offline, n) = self.offline_rows(n, cx);
-         let group = |label: &'static str, icon: &'static str| {
-             section_title(label, icon, &t).mt(px(20.)).mb(px(12.))
-         };
-@@ -237,6 +238,7 @@ impl Launcher {
-                     .flex_col()
-                     .child(group("Account", "user").mt_0())
-                     .child(accounts)
-+                    .child(offline)
-                     .child(
-                         group("Updates", "reload").relative().child(
-                             gpui::canvas(
-@@ -362,6 +364,7 @@ impl Launcher {
-             )
-             .child(self.collection_section(cx))
-             .children(self.agents_section(cx))
-+            .children(self.dev_options_section(cx))
-     }
- 
-     pub(crate) fn native_mod_named(
-@@ -870,7 +873,7 @@ impl Launcher {
-                 actions = actions.child(
-                     button(format!("select-{i}"), "Play as", Kind::Secondary, &t).on_click(
-                         cx.listener(move |this, _: &ClickEvent, _, cx| {
--                            this.play_as(&uuid);
-+                            this.play_as(account::Player::Microsoft(uuid.clone()));
-                             cx.notify();
-                         }),
-                     ),
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c73d36ecd1 100644
+index 49c9685eeb184d6063903bc1e0575d6b64af12b5..a2a283cebbca78c42c7555a8cc4ba7da3c04aa40 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
-@@ -141,8 +141,33 @@ enum AccountCmd {
+@@ -142,8 +142,33 @@ enum AccountCmd {
          /// Its name or UUID
          who: String,
      },
@@ -1045,9 +703,9 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
  }
  
  #[derive(Subcommand)]
-@@ -1717,19 +1742,24 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+@@ -1796,19 +1821,24 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
                  after_exit(&instance, &vars);
-                 return played;
+                 return played.map_err(explain);
              }
 -            // Who plays this launch only.
 +            // Who plays this launch; the accounts below choose it in memory only, for its
@@ -1074,16 +732,27 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
              if version.is_none() {
                  held_update::start_line(&instance)
                      .iter()
-@@ -1737,7 +1767,7 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
-             }
-             let (mut cmd, recheck) = backend::client_as_with_recheck(
-                 &instance.resolve_version(version.as_deref())?,
--                who.as_deref(),
-+                who.as_ref(),
-             )?;
-             instances::apply(&mut cmd, &instance)?;
+@@ -1819,16 +1849,16 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+                 .map_err(explain)?;
+             #[cfg(target_os = "linux")]
+             let (mut cmd, recheck) = if steam_instance.is_some() {
+-                let result = backend::client_with_refusal(&tag, who.as_deref(), steam_refusal);
++                let result = backend::client_with_refusal(&tag, who.as_ref(), steam_refusal);
+                 if let Some(e) = account::take_unsaved() {
+                     eprintln!("{e}");
+                 }
+                 result.map_err(explain)?
+             } else {
+-                backend::client_as_with_recheck(&tag, who.as_deref())?
++                backend::client_as_with_recheck(&tag, who.as_ref())?
+             };
+             #[cfg(not(target_os = "linux"))]
+-            let (mut cmd, recheck) = backend::client_as_with_recheck(&tag, who.as_deref())?;
++            let (mut cmd, recheck) = backend::client_as_with_recheck(&tag, who.as_ref())?;
+             instances::apply(&mut cmd, &instance).map_err(explain)?;
              if let Some(code) = join {
-@@ -1756,6 +1786,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
+                 backend::join_friend(&mut cmd, &code)?;
+@@ -1846,6 +1876,10 @@ fn execute(command: Cmd, as_json: bool) -> Result<i32, String> {
              }
              cmd.args(arg);
              let started = std::time::Instant::now();
@@ -1094,7 +763,7 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
              let vars = instance.vars(cmd.get_program());
              cmd.envs(vars.iter().map(|(k, v)| (k, v)));
              horizon_launcher::jars::prepare_launch(
-@@ -2242,10 +2276,14 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2330,10 +2364,14 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                          "selected": accounts.selected.as_ref() == Some(&a.uuid),
                          "authentication": status,
                      })).collect::<Vec<_>>(),
@@ -1110,10 +779,11 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
                  println!(
                      "No Microsoft account signed in. Play needs one that owns Minecraft: Java \
                       Edition: horizon-launcher account sign-in"
-@@ -2264,6 +2302,15 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+@@ -2357,7 +2395,16 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
                      };
                      println!("{mark} {}  {}  {}{why}", a.name, a.uuid, status.label());
                  }
+-                if !accounts.has_owner(store.expect("accounts were listed")) {
 +                for n in &accounts.offline {
 +                    let on = accounts.player() == account::Player::Offline(n.clone());
 +                    println!("{} {n}  offline", if on { "*" } else { " " });
@@ -1123,10 +793,11 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
 +                        "Playing offline as the game's own name (`account select NAME` to switch)."
 +                    );
 +                }
-                 if !accounts.has_owner(store.expect("accounts were listed")) {
++                if !store.is_some_and(|store| accounts.has_owner(store)) {
                      println!(
                          "{} {}",
-@@ -2359,10 +2406,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
+                         account::NoOwner::default(),
+@@ -2439,10 +2486,94 @@ fn account_command(action: AccountCmd, as_json: bool) -> Result<(), String> {
              println!("Signed out {}.", a.name);
          }
          AccountCmd::Select { who } => {
@@ -1224,7 +895,7 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
          }
      }
      Ok(())
-@@ -4158,6 +4289,7 @@ mod tests {
+@@ -4253,6 +4384,7 @@ mod tests {
                          pack,
                          joining: None,
                          quick_play: Some(("--world", "Fixture world".into())),
@@ -1232,173 +903,6 @@ index 330fee76e85103d5b3cfba1e3d773ba4df79fa50..f23afda5b86e01b7a17b10b9834305c7
                      },
                      Ok(Some(account::GameSession::default())),
                      &mut found,
-diff --git a/launcher/src/collection.rs b/launcher/src/collection.rs
-index 1da72957eb4810161eb481869cef611ae58ba10f..37a724efe6a4bd5abb81c80854ebac8a8ef4d7d0 100644
---- a/launcher/src/collection.rs
-+++ b/launcher/src/collection.rs
-@@ -247,6 +247,8 @@ impl Launcher {
-                 div()
-                     .flex()
-                     .flex_col()
-+                    .border_t_1()
-+                    .border_color(t.rule)
-                     .children(rows),
-             )
-             .child(text(theme::CAPTION).text_color(t.muted).child(tr(telemetry::NEVER)))
-@@ -343,21 +345,6 @@ impl Launcher {
-                 &t,
-             ));
-         }
--        list = list.child(index_row(
--            telemetry::SWITCHES.len() + 1,
--            tr(telemetry::PING_NAME),
--            Some(
--                self.sent_detail(
--                    telemetry::PING_NAME,
--                    telemetry::PING_SUMMARY,
--                    telemetry::PING,
--                    cx,
--                )
--                .into_any_element(),
--            ),
--            Some(self.ping_switch("data-ping", cx).into_any_element()),
--            &t,
--        ));
-         let waiting = telemetry::waiting_count();
-         let id = match consent.install_id.as_str() {
-             "" => tr("No install ID: nothing has been collected").to_string(),
-diff --git a/launcher/src/dev_options.rs b/launcher/src/dev_options.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..a2ade17d7797113ded7311527eaa0a942d49eb13
---- /dev/null
-+++ b/launcher/src/dev_options.rs
-@@ -0,0 +1,62 @@
-+//! Developer options: a Settings section nothing in the window points to. Seven clicks on the
-+//! sidebar's "Launcher x.y.z" reveal it for this run; it stays shown while one of its options is
-+//! on. Its one option lets offline names play without an account that owns the game
-+//! (`backend::Settings::dev_offline`). The game still comes from the player's own install: the
-+//! launcher downloads Mojang's files only for an owner (`backend::download_for_owner`).
-+use super::*;
-+
-+/// Clicks on the launcher's version that reveal the section.
-+const CLICKS: u8 = 7;
-+
-+impl Launcher {
-+    /// A click on the sidebar's launcher version; the last one opens Settings on the section.
-+    pub(super) fn version_clicked(&mut self) {
-+        if self.dev_options {
-+            return;
-+        }
-+        self.dev_clicks += 1;
-+        if self.dev_clicks >= CLICKS {
-+            self.dev_options = true;
-+            self.go(Page::Settings);
-+        }
-+    }
-+
-+    /// The section, when revealed or when one of its options is on.
-+    pub(super) fn dev_options_section(&self, cx: &mut Context<Self>) -> Option<Div> {
-+        if !self.dev_options && !self.settings.dev_offline {
-+            return None;
-+        }
-+        let t = self.theme;
-+        let toggle = switch("dev-offline", self.settings.dev_offline, &t).on_click(cx.listener(
-+            |this, _: &ClickEvent, _, cx| {
-+                this.settings.dev_offline = !this.settings.dev_offline;
-+                this.save_settings();
-+                cx.notify();
-+            },
-+        ));
-+        Some(
-+            div()
-+                .flex()
-+                .flex_col()
-+                .child(
-+                    section_title("Developer options", "terminal", &t)
-+                        .mt(px(20.))
-+                        .mb(px(12.)),
-+                )
-+                .child(index_row(
-+                    0,
-+                    tr("Offline names without an account"),
-+                    Some(
-+                        div()
-+                            .child(tr(
-+                                "Offline names play without a Microsoft account that owns the game. \
-+                                 Minecraft still comes from your own install.",
-+                            ))
-+                            .into_any_element(),
-+                    ),
-+                    Some(toggle.into_any_element()),
-+                    &t,
-+                )),
-+        )
-+    }
-+}
-diff --git a/launcher/src/developer_offline.rs b/launcher/src/developer_offline.rs
-index 7a0a6c84385b8d37c79a22052d8e5e1ad1ee35c9..2e62681d3482b98937bb1fbf7127c4668f5d9012 100644
---- a/launcher/src/developer_offline.rs
-+++ b/launcher/src/developer_offline.rs
-@@ -195,7 +195,7 @@ mod tests {
-             assert!(!enabled(&tag));
-             let error = crate::backend::client_as(&tag, None).unwrap_err();
-             assert!(
--                error.contains(crate::i18n::tr(crate::backend::SIGN_IN_HINT)),
-+                error.contains("is not prepared yet"),
-                 "{error}"
-             );
-             return;
-diff --git a/launcher/src/developer_play.rs b/launcher/src/developer_play.rs
-index 5b2e2d0d2fe01c7bdf4bbe7d6f1b4fe0d67eb4a4..e7b5dc74e520c64453753a25886301e9299461a8 100644
---- a/launcher/src/developer_play.rs
-+++ b/launcher/src/developer_play.rs
-@@ -12,6 +12,7 @@ pub(crate) struct Plan {
-     pub(crate) pack: Option<std::path::PathBuf>,
-     pub(crate) joining: Option<String>,
-     pub(crate) quick_play: Option<(&'static str, String)>,
-+    pub(crate) offline_without_owner: bool,
- }
- 
- /// What turns the game's command into the instance's, on the start's thread.
-@@ -38,6 +39,7 @@ pub(crate) fn command(
-         pack,
-         joining,
-         quick_play,
-+        offline_without_owner,
-     } = plan;
-     let mut cmd = backend::client_command(&tag);
-     let pass = match session {
-@@ -57,12 +59,21 @@ pub(crate) fn command(
-         recheck,
-     }) = pass
-     {
--        found.owner = Some(true);
-+        // Past the gate by the developer option alone is no owner.
-+        if !offline_without_owner {
-+            found.owner = Some(true);
-+        }
-         found.recheck = recheck;
-         if let Some(file) = file {
-             cmd.arg("--session-file").arg(file);
-         }
-         cmd.envs(env);
-+        let accounts = account::Accounts::load();
-+        // An offline name the player picked (the quick switch).
-+        if let Some(name) = accounts.name_arg() {
-+            cmd.arg("--name").arg(name);
-+        }
-+        cmd.envs(accounts.look_env());
-         // Still play, offline, and say why.
-         found.notice = offline.map(|e| format!("Playing offline: {e}"));
-     } else {
-@@ -139,6 +150,7 @@ mod tests {
-             pack: None,
-             joining: None,
-             quick_play: None,
-+            offline_without_owner: false,
-         };
-         let ready = command(plan, Err(Default::default()), &mut found);
-         assert!(ready.is_err(), "a refused session must not start the game");
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
 index 38f35b4325f5ca6b0067af568449edc0ee57cfa8..79ab08118dd9fd79243daa206fce4e1881b0e724 100644
 --- a/launcher/src/frame.rs
@@ -1509,27 +1013,8 @@ index 38f35b4325f5ca6b0067af568449edc0ee57cfa8..79ab08118dd9fd79243daa206fce4e18
                              cx.notify();
                          })),
                      id,
-diff --git a/launcher/src/game_log.rs b/launcher/src/game_log.rs
-index f75a19ed0a16fb3c307024d65d1555faec0d4973..0b3179edee2aafb4101a8a04ff6f257e61ec4d91 100644
---- a/launcher/src/game_log.rs
-+++ b/launcher/src/game_log.rs
-@@ -190,11 +190,12 @@ fn maximal_suffix_ascii_ci(arr: &[u8], order_greater: bool) -> (usize, usize) {
-     (left, period)
- }
- 
--/// The names to take out of a log: the account names, the offline player name kept in each game
--/// folder (`horizon-player.txt`), and the computer's user name.
-+/// The names to take out of a log: the account names and offline names, the offline player
-+/// name kept in each game folder (`horizon-player.txt`), and the computer's user name.
- pub fn names(homes: &[&Path]) -> Vec<String> {
-     let accounts = crate::account::Accounts::load();
-     let mut names: Vec<String> = accounts.accounts.into_iter().map(|a| a.name).collect();
-+    names.extend(accounts.offline);
-     for home in homes {
-         if let Ok(name) = std::fs::read_to_string(home.join("horizon-player.txt")) {
-             names.push(name.trim().to_string());
 diff --git a/launcher/src/glass_account.rs b/launcher/src/glass_account.rs
-index 9421805606aeadc57c4a4cb328d9ef6146aeb8a0..a9b41c434d95f852bd01100c36819481cfb51e99 100644
+index becd27c84785b0bfa96321f5c723661f5224ee74..f0a35044371fd6e3ac300db4e06551b5ec331a6c 100644
 --- a/launcher/src/glass_account.rs
 +++ b/launcher/src/glass_account.rs
 @@ -1,21 +1,22 @@
@@ -1563,7 +1048,7 @@ index 9421805606aeadc57c4a4cb328d9ef6146aeb8a0..a9b41c434d95f852bd01100c36819481
          let right = self.glass_microsoft_card(cx);
          if wide {
              div()
-@@ -34,19 +35,30 @@ impl Launcher {
+@@ -34,9 +35,10 @@ impl Launcher {
          }
      }
  
@@ -1572,38 +1057,25 @@ index 9421805606aeadc57c4a4cb328d9ef6146aeb8a0..a9b41c434d95f852bd01100c36819481
 +    /// The player now, the offline names and the field to add one.
 +    fn glass_who_plays(&mut self, cx: &mut Context<Self>) -> Div {
          let t = self.theme;
--        let (uuid, name, status) = match self.accounts.selected() {
--            Some(a) => (
--                Some(a.uuid.clone()),
--                a.name.clone(),
 +        let now = self.accounts.player();
-+        let (uuid, name, status) = match &now {
-+            Player::Microsoft(uuid) => (
-+                Some(uuid.clone()),
-+                self.accounts
-+                    .accounts
-+                    .iter()
-+                    .find(|a| &a.uuid == uuid)
-+                    .map(|a| a.name.clone())
-+                    .unwrap_or_default(),
-                 (Tone::Live, tr("Microsoft account · online servers too")),
+         let (uuid, name, status) = match self.accounts.selected() {
+             Some(a) => (
+                 Some(a.uuid.clone()),
+@@ -53,8 +55,11 @@ impl Launcher {
              ),
--            None => (
-+            Player::Offline(name) => (
-+                None,
-+                name.clone(),
-+                (Tone::Off, tr("Offline · single player and LAN worlds")),
-+            ),
-+            Player::GameName => (
+             None => (
                  None,
 -                tr("Sign in with Microsoft").to_string(),
 -                (Tone::Off, tr(account::NEEDS_OWNER)),
-+                self.offline_name.clone().unwrap_or_else(|| "Player".into()),
++                match &now {
++                    Player::Offline(name) => name.clone(),
++                    _ => self.offline_name.clone().unwrap_or_else(|| "Player".into()),
++                },
 +                (Tone::Off, tr("Offline · single player and LAN worlds")),
              ),
          };
          let head = div()
-@@ -90,7 +102,164 @@ impl Launcher {
+@@ -98,7 +103,164 @@ impl Launcher {
                  ),
          );
  
@@ -1769,927 +1241,6 @@ index 9421805606aeadc57c4a4cb328d9ef6146aeb8a0..a9b41c434d95f852bd01100c36819481
      }
  
      /// The Microsoft card: the accounts signed in here, then adding one (the mockup's card).
-diff --git a/launcher/src/glass_home.rs b/launcher/src/glass_home.rs
-index 05cdc3d503fc134e1ac4fd643259a56976a6b163..58933c5b4bc16b7404e11ccb326f863bacaae45c 100644
---- a/launcher/src/glass_home.rs
-+++ b/launcher/src/glass_home.rs
-@@ -354,7 +354,7 @@ impl Launcher {
-                     ],
-                 ),
-                 // Signed out, the button says "Sign in to play": the line says the same.
--                None if self.owner == Some(false)
-+                None if self.owner_shown() == Some(false)
-                     && !horizon_launcher::developer_offline::selected() =>
-                 {
-                     tr("You haven't played this one yet. Sign in to start.").into()
-@@ -760,7 +760,7 @@ impl Launcher {
-                 )
-             }
-             None => {
--                let owner = if horizon_launcher::developer_offline::selected() {
-+                let owner = if self.settings.dev_offline || horizon_launcher::developer_offline::selected() {
-                     Some(true)
-                 } else {
-                     self.owner
-diff --git a/launcher/src/glass_home_lists.rs b/launcher/src/glass_home_lists.rs
-index 54834c9b8e34ed687045f455836abec6f4a1a891..f145920705be162fdc1fa97c6ae35222aee2ef63 100644
---- a/launcher/src/glass_home_lists.rs
-+++ b/launcher/src/glass_home_lists.rs
-@@ -409,7 +409,7 @@ impl Launcher {
-         );
-         // Signed out, Join signs in first, as Play does; otherwise a dimmed Join says why.
-         let signed_out =
--            self.owner == Some(false) && !horizon_launcher::developer_offline::selected();
-+            self.owner_shown() == Some(false) && !horizon_launcher::developer_offline::selected();
-         let join = if signed_out && !offline {
-             join.tooltip(ui::tip(tr("Sign in to join")))
-                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-diff --git a/launcher/src/glass_servers.rs b/launcher/src/glass_servers.rs
-index 19a2bedef789f0e0f67ef3b6f6cb592f318cad1f..b94cb79d9b459cfedd559352f21c62d29fb99d69 100644
---- a/launcher/src/glass_servers.rs
-+++ b/launcher/src/glass_servers.rs
-@@ -68,9 +68,6 @@ impl Launcher {
-                 .child(main.flex_1().min_w_0())
-                 .child(side),
-         );
--        // Sculk's banner right under the server, where it is seen without scrolling past the
--        // server's tabs (as before the glass look, under the page's actions).
--        page = page.children(self.glass_sculk(cx));
-         if let Some(dir) = &open {
-             page = page.child(self.glass_server_tabs(dir, &status, cx));
-         }
-@@ -815,45 +812,6 @@ impl Launcher {
-             })
-     }
- 
--    /// Sculk's banner (sponsor, not in the mockup) on a glass card: "Partner" as the cards' small
--    /// headings, Hide once it has been on screen a while, the banner Sculk made.
--    fn glass_sculk(&mut self, cx: &mut Context<Self>) -> Option<Div> {
--        if self.settings.partner_hidden {
--            return None;
--        }
--        let t = self.theme;
--        let width = 600.;
--        let mut head = div()
--            .relative()
--            .flex()
--            .items_center()
--            .justify_between()
--            .child(ui::card_heading(tr("Partner")));
--        if self.settings.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
--            head = head.child(
--                button("partner-servers-hide", "Hide", Kind::Ghost, &t)
--                    .h(px(28.))
--                    .px(px(10.))
--                    .text_size(px(13.))
--                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
--                        this.settings.partner_hidden = true;
--                        this.save_settings();
--                        cx.notify();
--                    })),
--            );
--        }
--        Some(
--            glass::plate(radius::PANEL)
--                .mt(px(10.))
--                .flex()
--                .flex_col()
--                .gap(px(12.))
--                .w(px(width + 40.))
--                .p(px(20.))
--                .child(head)
--                .child(partner::banner_image("partner-servers", width, &t).relative()),
--        )
--    }
- }
- 
- /// The open server's port.
-diff --git a/launcher/src/glass_settings.rs b/launcher/src/glass_settings.rs
-index 81ed7552e8c7ba89be2c5e7f7711375fee167a36..6893fd4c6f62a651450dcef2c8eee83bc33407f9 100644
---- a/launcher/src/glass_settings.rs
-+++ b/launcher/src/glass_settings.rs
-@@ -705,7 +705,8 @@ impl Launcher {
-             .child(self.mods_auto_update_row(cx));
-         let ai = section(8)
-             .child(self.no_ai_row(n, cx))
--            .children(self.agents_section(cx));
-+            .children(self.agents_section(cx))
-+            .children(self.dev_options_section(cx));
-         let mono = |s: String| {
-             div()
-                 .font_family(theme::MONO)
-diff --git a/launcher/src/home.rs b/launcher/src/home.rs
-index c9830f6b20906bd5ef01c9652be434dbcd735460..6b6acbb5528fd84e308219c5ad1d02accbb88800 100644
---- a/launcher/src/home.rs
-+++ b/launcher/src/home.rs
-@@ -183,44 +183,6 @@ impl Launcher {
-                 ),
-             });
-         }
--        // Players who answered the first-run question before the ping existed read about it
--        // once here.
--        if !self.settings.ping_notice_seen && !self.collection.consent.needs_asking() {
--            hero = hero.child(
--                crate::plate::plate(&n)
--                    .flex()
--                    .flex_none()
--                    .flex_col()
--                    .gap(px(6.))
--                    .p(px(16.))
--                    .w_full()
--                    .max_w(px(560.))
--                    .child(
--                        shell::text(night::UI, c(n.ink))
--                            .relative()
--                            .child(tr(telemetry::PING_NAME)),
--                    )
--                    .child(
--                        shell::text(night::CAPTION, c(n.muted))
--                            .relative()
--                            .child(tr(telemetry::PING)),
--                    )
--                    .child(
--                        shell::text(night::UI, c(n.accent_hi))
--                            .relative()
--                            .id("ping-notice-ok")
--                            .font_weight(FontWeight::SEMIBOLD)
--                            .cursor_pointer()
--                            .hover(|s| s.opacity(0.8))
--                            .child(tr("Got it"))
--                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
--                                this.settings.ping_notice_seen = true;
--                                this.save_settings();
--                                cx.notify();
--                            })),
--                    ),
--            );
--        }
-         hero
-     }
- 
-@@ -318,7 +280,7 @@ impl Launcher {
-         };
-         match play_press(
-             ready,
--            if horizon_launcher::developer_offline::selected() {
-+            if self.settings.dev_offline || horizon_launcher::developer_offline::selected() {
-                 Some(true)
-             } else {
-                 self.owner
-diff --git a/launcher/src/instances.rs b/launcher/src/instances.rs
-index 5fc72bdaa90f4a6f93a36b2da8f0d0cd15549fa6..c6e44c1b3031dfae1232dfb0dd63f50880395333 100644
---- a/launcher/src/instances.rs
-+++ b/launcher/src/instances.rs
-@@ -2323,6 +2323,34 @@ fn follow_player(game_home: &Path, home: &Path) {
-     }
- }
- 
-+/// A fresh made-up name everywhere the game keeps one: `horizon-player.txt` is per game
-+/// folder (`PLAYER_FILES`), so the same new name goes to the default home and every
-+/// instance's — the player stays one player in its worlds. The file's `name:` line and the
-+/// `Player` + five digits scheme are horizon-client's (`offline_name.rs`).
-+pub fn new_player_name() -> Result<String, String> {
-+    new_player_name_in(&backend::game_home(), &backend::data_dir())
-+}
-+
-+fn new_player_name_in(game_home: &Path, data: &Path) -> Result<String, String> {
-+    let nanos = std::time::SystemTime::now()
-+        .duration_since(std::time::UNIX_EPOCH)
-+        .map_or(0, |d| d.as_nanos() as u64);
-+    let name = format!(
-+        "Player{:05}",
-+        (nanos ^ u64::from(std::process::id()).rotate_left(32)) % 100_000
-+    );
-+    for instance in list_in(game_home, data) {
-+        if instance.home.is_dir() {
-+            fs::write(
-+                instance.home.join("horizon-player.txt"),
-+                format!("name:{name}\n"),
-+            )
-+            .map_err(|e| format!("{}: {e}", instance.home.display()))?;
-+        }
-+    }
-+    Ok(name)
-+}
-+
- #[path = "instances/switch.rs"]
- mod switch;
- pub use switch::{switch, unkept, Plays, Unkept};
-diff --git a/launcher/src/instances/tests.rs b/launcher/src/instances/tests.rs
-index 83a3356df09e9e2dc75e74fa34194c11785ed609..45c02f272a5a5b27d650a513a66605727e496035 100644
---- a/launcher/src/instances/tests.rs
-+++ b/launcher/src/instances/tests.rs
-@@ -125,6 +125,33 @@ fn build_choices_start_balanced_and_are_remembered_per_instance() {
-     fs::remove_dir_all(root).unwrap();
- }
- 
-+#[test]
-+fn a_new_player_name_replaces_the_kept_one_everywhere() {
-+    let root = scratch("newname");
-+    let (home, data) = (root.join("horizon"), root.join("launcher"));
-+    player_home(&home);
-+    // An own instance that has the old name, and one with no file yet.
-+    put(
-+        &home.join("instances/one/horizon-player.txt"),
-+        "name:Player123\n",
-+    );
-+    fs::create_dir_all(home.join("instances/two")).unwrap();
-+    let name = new_player_name_in(&home, &data).unwrap();
-+    assert_ne!(name, "Player123");
-+    assert!(name.starts_with("Player") && name.len() == 11);
-+    let kept = |home: &Path| fs::read_to_string(home.join("horizon-player.txt")).unwrap();
-+    for h in [
-+        &home,
-+        &home.join("instances/one"),
-+        &home.join("instances/two"),
-+        &home.join("ports/small-pack/home"),
-+        &home.join("horizon-packs/cozy/home"),
-+    ] {
-+        assert_eq!(kept(h), format!("name:{name}\n"), "{}", h.display());
-+    }
-+    let _ = fs::remove_dir_all(&root);
-+}
-+
- #[test]
- fn existing_worlds_stay_where_they_are_and_every_folder_becomes_an_instance() {
-     let root = scratch("migrate");
-diff --git a/launcher/src/java_launch.rs b/launcher/src/java_launch.rs
-index 13ab62bf67d347a0a614dd5ccefd56b37e91753e..90ed7f906b70c589a6837b6ee14cacfa0c73e0e9 100644
---- a/launcher/src/java_launch.rs
-+++ b/launcher/src/java_launch.rs
-@@ -383,7 +383,7 @@ pub fn command(version: &Value, launch: &Launch) -> Result<Command, String> {
-         ("auth_session", format!("token:{}:{}", p.token, p.uuid)),
-         ("auth_xuid", p.xuid.clone()),
-         ("clientid", String::new()),
--        ("user_type", "msa".into()),
-+        ("user_type", if p.token == "0" { "legacy" } else { "msa" }.into()),
-         ("user_properties", "{}".into()),
-         ("version_name", id.to_string()),
-         (
-diff --git a/launcher/src/java_launch/tests.rs b/launcher/src/java_launch/tests.rs
-index 8da2a80f9e12485d8d372d89e637ea3542d6e037..2147a9bae11878ff11186639331e007675621320 100644
---- a/launcher/src/java_launch/tests.rs
-+++ b/launcher/src/java_launch/tests.rs
-@@ -412,3 +412,27 @@ fn server_addresses_split_into_host_and_port() {
-         ("mc.example.org:x", 25565)
-     );
- }
-+
-+#[test]
-+fn offline_java_uses_legacy_user_type() {
-+    let dir = scratch("offline-user-type");
-+    let p = crate::offline_java::player("Notch").unwrap();
-+    let launch = Launch {
-+        minecraft: &dir.join("mc"),
-+        game_dir: &dir.join("game"),
-+        natives: &dir.join("natives"),
-+        java: &dir.join("java"),
-+        memory_mb: 1024,
-+        jvm_args: &[],
-+        player: &p,
-+        os: "windows",
-+        window: None,
-+        server: None,
-+    };
-+    let command = command(&modern(), &launch).unwrap();
-+    let a = args(&command);
-+    let i = a.iter().position(|arg| arg == "--userType").unwrap();
-+    assert_eq!(a[i + 1], "legacy");
-+    let i = a.iter().position(|arg| arg == "--accessToken").unwrap();
-+    assert_eq!(a[i + 1], "0");
-+}
-diff --git a/launcher/src/launcher_play.rs b/launcher/src/launcher_play.rs
-index 076006b1554c069957c6c12f9aa6452ca0c20b13..584d97f27e36e966d4060ae2faee7895750c6a88 100644
---- a/launcher/src/launcher_play.rs
-+++ b/launcher/src/launcher_play.rs
-@@ -847,12 +847,14 @@ impl Launcher {
-         };
-         let stop = self.pre_launch_stop_for(&launch);
-         let launched = instance_id.clone();
-+        let offline_without_owner = self.settings.dev_offline;
-         let plan = developer_play::Plan {
-             tag: tag.clone(),
-             instance_id,
-             pack: self.starting_pack.clone(),
-             joining: self.joining.clone(),
-             quick_play: self.quick_play.clone(),
-+            offline_without_owner,
-         };
-         let mods_tx = self.mods.tx.clone();
-         let auto_enabled = self.settings.auto_updates_mods();
-@@ -925,7 +927,7 @@ impl Launcher {
-                 steps.end_with("offline");
-                 Ok(None)
-             } else {
--                let result = account::session_for_game(&backend::game_home()).map(Some);
-+                let result = account::session_for_game(&backend::game_home(), offline_without_owner).map(Some);
-                 match &result {
-                     Ok(_) => steps.end(),
-                     Err(refused) => steps.fail(if refused.keyring.is_some() {
-@@ -993,8 +995,15 @@ impl Launcher {
- 
-     pub(crate) fn load_profile_heads(&mut self) {
-         let resources = self.game_resources();
-+        // Offline names wear their own skin's face, or the default skin of their offline UUID.
-+        let offline: Vec<String> = self
-+            .players()
-+            .into_iter()
-+            .filter(|(who, _, _, _)| !matches!(who, account::Player::Microsoft(_)))
-+            .map(|(_, name, _, _)| name)
-+            .collect();
-         self.profile_heads
--            .request(&self.accounts.accounts, resources, &self.tx);
-+            .request(&self.accounts.accounts, &offline, resources, &self.tx);
-     }
- 
-     /// Reads accounts changed by another process (selection, name or skin) before an explicit
-diff --git a/launcher/src/launcher_setup.rs b/launcher/src/launcher_setup.rs
-index 9fb3aa36195d4f5e4dc379f9fb1fb2899cb7f9f5..64da0d120669eed3bd0d6f66954756d6cad5d7f7 100644
---- a/launcher/src/launcher_setup.rs
-+++ b/launcher/src/launcher_setup.rs
-@@ -33,36 +33,11 @@ impl Launcher {
-             }
-         })
-         .detach();
--        // Counts the time a partner banner is on screen, until it may be hidden.
--        cx.spawn(async move |this, cx| {
--            loop {
--                cx.background_executor()
--                    .timer(Duration::from_secs(10))
--                    .await;
--                let counting = this.update(cx, |this, cx| {
--                    let s = &mut this.settings;
--                    if s.partner_hidden || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE {
--                        return false;
--                    }
--                    // Count while the launcher is open so the Servers page banner can be hidden.
--                    s.partner_seen_secs += 10;
--                    if s.partner_seen_secs % 60 == 0
--                        || s.partner_seen_secs >= partner::SEEN_BEFORE_HIDE
--                    {
--                        this.save_settings();
--                        cx.notify();
--                    }
--                    true
--                });
--                if !matches!(counting, Ok(true)) {
--                    break;
--                }
--            }
--        })
--        .detach();
-         let consent_error =
-             horizon_launcher::native_status::migrate_native_consents_on_disk().err();
-         let mut settings = Settings::load();
-+        // This build permits offline play from the player's own local installation.
-+        settings.dev_offline = true;
-         startup::after_first_frame(window, startup::cleanup_updates);
-         if migration_error.is_some() {
-             settings.instance_versions_migrated = false;
-@@ -238,6 +213,7 @@ impl Launcher {
-             sheet_tab: Default::default(),
-             look: horizon_theme::glass::Glass::default_look(),
-             menu_closed_at: None,
-+            skin: None,
-             wardrobe: None,
-             wardrobe_marks: Default::default(),
-             wardrobe_reload: false,
-@@ -311,6 +287,8 @@ impl Launcher {
-             keychain: None,
-             owner: None,
-             owner_screen_open: false,
-+            dev_clicks: 0,
-+            dev_options: false,
-             starting_client: None,
-             starting_instance: None,
-             pre_launch_stop: None,
-@@ -390,6 +368,7 @@ impl Launcher {
-             console: Default::default(),
-             aside: while_playing::Aside::new(window.window_handle()),
-             shortcuts: Default::default(),
-+            offline_name: offline_name(),
-             side_servers: horizon_launcher::servers::list(),
-             sky,
-             scene,
-@@ -538,6 +517,7 @@ impl Launcher {
-     pub(crate) fn go(&mut self, page: Page) {
-         // The CLI or another window may have changed the accounts: read them again (a small
-         // file, once a switch).
-+        self.offline_name = offline_name();
-         self.accounts = Accounts::load();
-         // Each check reads the keychain (a prompt on macOS): page switches check every account
-         // at most once a minute, and an account added meanwhile at once.
-diff --git a/launcher/src/lib.rs b/launcher/src/lib.rs
-index 0f2620bfd51d7dc74250c53fec1e2762a999a50c..fe0ac2ca10475821e47e936ddc1fc19e4c50820c 100644
---- a/launcher/src/lib.rs
-+++ b/launcher/src/lib.rs
-@@ -46,6 +46,7 @@ pub mod native_mods;
- pub mod native_status;
- pub mod nightly;
- pub mod other_launchers;
-+mod offline_java;
- pub mod packs;
- pub mod pictures;
- pub(crate) mod private_build_dir;
-@@ -63,6 +64,7 @@ pub mod servers;
- pub mod setup_args;
- pub mod shop;
- pub mod shortcut;
-+pub mod skins;
- pub mod sources;
- pub mod tailscale;
- pub mod telemetry;
-diff --git a/launcher/src/main.rs b/launcher/src/main.rs
-index 4f6b0c02cbb85d5fb912f491116f3630156a17d2..6c0aa4cbb6f2083f2c0ab200dac72725aaebc74e 100644
---- a/launcher/src/main.rs
-+++ b/launcher/src/main.rs
-@@ -25,6 +25,7 @@ mod console;
- mod console_page;
- mod cull;
- mod datapacks_page;
-+mod dev_options;
- mod developer_play;
- mod export_page;
- mod frame;
-@@ -97,6 +98,7 @@ mod servers_page;
- mod setup_page;
- mod shell;
- mod shortcut_page;
-+mod skin_page;
- mod specimen;
- mod sticky;
- mod switch_page;
-@@ -486,6 +488,8 @@ struct Launcher {
-     /// Where the mouse went down to close a menu by pressing outside it, so that the
-     /// same press, ending on the menu's own button, doesn't open it again.
-     menu_closed_at: Option<Point<Pixels>>,
-+    /// Settings > Account's skin panel for an offline name (`skin_page.rs`).
-+    skin: Option<skin_page::SkinPanel>,
-     /// The Wardrobe page's account and outfit (`wardrobe_page.rs`).
-     wardrobe: Option<wardrobe_page::Wardrobe>,
-     /// Name tag styles' marks; they outlive the account's `wardrobe`.
-@@ -575,6 +579,10 @@ struct Launcher {
-     owner: Option<bool>,
-     /// Play was refused (or Home's Sign in pressed): the owner gate's screen is open.
-     owner_screen_open: bool,
-+    /// Clicks on the sidebar's launcher version, and whether they revealed the developer options
-+    /// (`dev_options`) for this run.
-+    dev_clicks: u8,
-+    dev_options: bool,
-     /// The game is waiting for its session (a token renewal), or a Java instance for its files
-     /// and Java (`start_java`), before it starts.
-     starting_client: Option<String>,
-@@ -729,6 +737,8 @@ struct Launcher {
-     aside: while_playing::Aside,
-     /// The selected instance's desktop shortcut (`shortcut_page.rs`).
-     shortcuts: shortcut_page::Shortcuts,
-+    /// The name the game made up for an offline player (`horizon-player.txt`), for the top bar.
-+    offline_name: Option<String>,
-     /// The player's servers, for the sidebar until the Servers page has read them.
-     side_servers: Vec<horizon_launcher::servers::Entry>,
-     /// The pixel art made for this window (`art.rs`), and pictures downloaded by URL.
-@@ -866,6 +876,21 @@ fn main() {
- 
- /// Whether the click `event` began with the mouse-down that closed a menu at `closed_at`.
- /// A keyboard click never did.
-+/// The name the game made up for a player without an account, once it has run.
-+fn offline_name() -> Option<String> {
-+    player_name(&std::fs::read_to_string(backend::game_home().join("horizon-player.txt")).ok()?)
-+}
-+
-+/// The name in `horizon-player.txt`: the game writes `name:Player12345` (horizon-client's
-+/// offline_name.rs).
-+fn player_name(text: &str) -> Option<String> {
-+    text.lines()
-+        .find_map(|line| line.trim().strip_prefix("name:"))
-+        .map(str::trim)
-+        .filter(|n| !n.is_empty())
-+        .map(str::to_owned)
-+}
-+
- fn closed_by_press(closed_at: Option<Point<Pixels>>, event: &ClickEvent) -> bool {
-     matches!(event, ClickEvent::Mouse(click) if closed_at == Some(click.down.position))
- }
-@@ -1272,6 +1297,18 @@ mod tests {
-         ));
-     }
- 
-+    #[test]
-+    fn the_offline_name_is_read_from_its_key() {
-+        use super::player_name;
-+        assert_eq!(
-+            player_name("name:Player63010\n").as_deref(),
-+            Some("Player63010")
-+        );
-+        assert_eq!(player_name("name:Steve\r\n").as_deref(), Some("Steve"));
-+        assert_eq!(player_name("Player63010\n"), None);
-+        assert_eq!(player_name(""), None);
-+    }
-+
-     #[test]
-     fn counts_get_thousands_separators() {
-         let shown: Vec<String> = [0, 7, 999, 1000, 12_300, 1_234_500]
-diff --git a/launcher/src/mcp.rs b/launcher/src/mcp.rs
-index 8d99ffe017197bbb98c65f9fcf01f837a8fd5538..bbee31c2480076f0446e83dda6a64d1a8b5d349d 100644
---- a/launcher/src/mcp.rs
-+++ b/launcher/src/mcp.rs
-@@ -55,7 +55,7 @@ fn session_tools() -> Value {
-         { "name": "server_log", "description": "The most recent lines of the server's console.",
-           "inputSchema": { "type": "object", "properties": { "lines": { "type": "integer", "minimum": 1, "maximum": 2000, "description": "How many lines (default 50)." } } } },
-         { "name": "server_stop", "description": "Stop the server started with server cleanly (it saves the world), killing it if it does not stop within 30 seconds.", "inputSchema": none },
--        { "name": "account_list", "description": "The Microsoft accounts signed in to the launcher (names and UUIDs, never tokens), which one the game plays as (none = the first), and how a sign-in started with account_sign_in is going. CLI: horizon-launcher account list", "inputSchema": none },
-+        { "name": "account_list", "description": "The Microsoft accounts signed in to the launcher (names and UUIDs, never tokens), which one the game plays as (none = offline), and how a sign-in started with account_sign_in is going. CLI: horizon-launcher account list", "inputSchema": none },
-         { "name": "account_sign_in", "description": "Start signing in a Microsoft account: returns a link and a code the player enters in their browser. The sign-in finishes in the background; check it with account_list. Only when the player asks to sign in. CLI: horizon-launcher account sign-in", "inputSchema": none },
-     ])
- }
-diff --git a/launcher/src/offline_java.rs b/launcher/src/offline_java.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..c77510d3c8d0488f3596ac32420e23a02f213382
---- /dev/null
-+++ b/launcher/src/offline_java.rs
-@@ -0,0 +1,177 @@
-+//! Offline Java launch using already installed, hash-checked Minecraft files.
-+use crate::{mojang, sources};
-+use serde_json::Value;
-+use std::{
-+    collections::HashMap,
-+    fs,
-+    path::{Path, PathBuf},
-+    sync::atomic::{AtomicBool, Ordering},
-+};
-+
-+pub(crate) fn player(name: &str) -> Result<crate::java_launch::Player, String> {
-+    if !crate::account::valid_offline_name(name) {
-+        return Err("Choose an offline name of 3 to 16 letters, digits or underscores".into());
-+    }
-+    Ok(crate::java_launch::Player {
-+        name: name.to_string(),
-+        uuid: format!("{:032x}", horizon_platform::protocol::offline_uuid(name)),
-+        token: "0".into(),
-+        xuid: String::new(),
-+    })
-+}
-+
-+fn add(map: &mut HashMap<String, Vec<(PathBuf, String)>>, url: &str, path: PathBuf, hash: &str) {
-+    map.entry(url.to_string())
-+        .or_default()
-+        .push((path, hash.to_string()));
-+}
-+
-+/// Copy only files named by Mojang's verified manifest, never modify another launcher.
-+pub(crate) fn import(
-+    id: &str,
-+    sha1: &str,
-+    dest: &Path,
-+    folders: &[PathBuf],
-+    fetch_metadata: sources::Fetch,
-+    log: &dyn Fn(String),
-+) -> Result<(), String> {
-+    let mut pins = sources::Pins::for_version(id, sha1);
-+    let id_path = mojang::relative(id)?;
-+    let manifest_file = dest
-+        .join("versions")
-+        .join(&id_path)
-+        .join(format!("{id}.json"));
-+    sources::fetch_manifest(&pins, &manifest_file, fetch_metadata, log)?;
-+    let manifest: Value =
-+        serde_json::from_slice(&fs::read(&manifest_file).map_err(|e| e.to_string())?)
-+            .map_err(|e| format!("Invalid version file: {e}"))?;
-+    let client = &manifest["downloads"]["client"];
-+    pins.client_sha1 = client["sha1"]
-+        .as_str()
-+        .ok_or("Missing client hash")?
-+        .to_owned();
-+    let client_url = client["url"].as_str().ok_or("Missing client URL")?;
-+    let found: Vec<_> = folders
-+        .iter()
-+        .filter_map(|f| sources::find(f, &pins).ok())
-+        .collect();
-+    if found.is_empty() {
-+        return Err(format!("Minecraft {id} was not found locally. Install this version in ElyPrism or another launcher first."));
-+    }
-+    let mut map: HashMap<String, Vec<(PathBuf, String)>> = HashMap::new();
-+    for source in &found {
-+        add(
-+            &mut map,
-+            client_url,
-+            source.client.clone(),
-+            &pins.client_sha1,
-+        );
-+        let base = &source.base;
-+        if let Some(libs) = manifest["libraries"].as_array() {
-+            for lib in libs {
-+                let downloads = &lib["downloads"];
-+                let artifacts = downloads["artifact"]
-+                    .as_object()
-+                    .into_iter()
-+                    .map(|_| &downloads["artifact"])
-+                    .chain(
-+                        downloads["classifiers"]
-+                            .as_object()
-+                            .into_iter()
-+                            .flat_map(|v| v.values()),
-+                    );
-+                for a in artifacts {
-+                    if let (Some(url), Some(path), Some(hash)) =
-+                        (a["url"].as_str(), a["path"].as_str(), a["sha1"].as_str())
-+                    {
-+                        add(
-+                            &mut map,
-+                            url,
-+                            base.join("libraries").join(mojang::relative(path)?),
-+                            hash,
-+                        );
-+                    }
-+                }
-+            }
-+        }
-+        let config = &manifest["logging"]["client"]["file"];
-+        if let (Some(url), Some(id), Some(hash)) = (
-+            config["url"].as_str(),
-+            config["id"].as_str(),
-+            config["sha1"].as_str(),
-+        ) {
-+            add(
-+                &mut map,
-+                url,
-+                base.join("assets/log_configs").join(mojang::relative(id)?),
-+                hash,
-+            );
-+        }
-+        let index = &manifest["assetIndex"];
-+        if let (Some(url), Some(index_id), Some(hash)) = (
-+            index["url"].as_str(),
-+            index["id"].as_str(),
-+            index["sha1"].as_str(),
-+        ) {
-+            let file = format!("{index_id}.json");
-+            add(
-+                &mut map,
-+                url,
-+                base.join("assets/indexes").join(mojang::relative(&file)?),
-+                hash,
-+            );
-+        }
-+    }
-+    let missing = AtomicBool::new(false);
-+    let local = |url: &str| -> Result<Vec<u8>, String> {
-+        if let Some(paths) = map.get(url) {
-+            for (path, hash) in paths {
-+                if let Ok(data) = fs::read(path) {
-+                    if sources::sha1_hex(&data) == *hash {
-+                        return Ok(data);
-+                    }
-+                }
-+            }
-+        }
-+        if let Some(rel) = url.strip_prefix("https://resources.download.minecraft.net/") {
-+            let parts: Vec<_> = rel.split('/').collect();
-+            if parts.len() == 2
-+                && parts[1].len() == 40
-+                && parts[1].bytes().all(|b| b.is_ascii_hexdigit())
-+                && parts[0] == &parts[1][..2]
-+            {
-+                for source in &found {
-+                    let path = source
-+                        .base
-+                        .join("assets/objects")
-+                        .join(parts[0])
-+                        .join(parts[1]);
-+                    if let Ok(data) = fs::read(path) {
-+                        if sources::sha1_hex(&data) == parts[1] {
-+                            return Ok(data);
-+                        }
-+                    }
-+                }
-+            }
-+        }
-+        missing.store(true, Ordering::Relaxed);
-+        Err("Required file is not available in the existing installation".into())
-+    };
-+    let os = match sources::Os::current() {
-+        sources::Os::Linux => "linux",
-+        sources::Os::MacOs => "osx",
-+        sources::Os::Windows => "windows",
-+    };
-+    log(format!(
-+        "Copying existing Minecraft {id} files into Horizon's private cache"
-+    ));
-+    mojang::download(&pins, dest, os, 8, &local, &mojang::CANCEL, log)?;
-+    if missing.load(Ordering::Relaxed) {
-+        return Err(format!("Minecraft {id} is incomplete in the existing installation. Start this version in ElyPrism or another launcher, then retry."));
-+    }
-+    Ok(())
-+}
-+
-+#[cfg(test)]
-+#[path = "offline_java_tests.rs"]
-+mod tests;
-diff --git a/launcher/src/offline_java_tests.rs b/launcher/src/offline_java_tests.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..8e83e18ed6e8df8835a36433aeb19ac2b2e92274
---- /dev/null
-+++ b/launcher/src/offline_java_tests.rs
-@@ -0,0 +1,70 @@
-+use super::*;
-+use serde_json::json;
-+
-+#[test]
-+fn offline_player_has_stable_vanilla_identity() {
-+    let p = player("Notch").unwrap();
-+    assert_eq!(p.uuid, "b50ad385829d3141a2167e7d7539ba7f");
-+    assert_eq!(p.token, "0");
-+    assert!(p.xuid.is_empty());
-+    assert!(player("bad name!").is_err());
-+}
-+
-+fn put(path: &Path, bytes: &[u8]) {
-+    fs::create_dir_all(path.parent().unwrap()).unwrap();
-+    fs::write(path, bytes).unwrap();
-+}
-+
-+#[test]
-+fn offline_import_copies_only_verified_existing_files() {
-+    let nonce = std::time::SystemTime::now()
-+        .duration_since(std::time::UNIX_EPOCH)
-+        .unwrap()
-+        .as_nanos();
-+    let tmp = std::env::temp_dir().join(format!(
-+        "horizon-offline-test-{}-{nonce}",
-+        std::process::id()
-+    ));
-+    let source = tmp.join("ElyPrismLauncher");
-+    let dest = tmp.join("horizon");
-+    let client = b"client";
-+    let library = b"library";
-+    let asset = b"sound";
-+    let hash = sources::sha1_hex(asset);
-+    let index = json!({"objects":{"sounds/example":{"hash":hash,"size":asset.len()}}}).to_string();
-+    let manifest = json!({"id":"1.21.1",
-+        "downloads":{"client":{"url":"local:client","sha1":sources::sha1_hex(client),"size":client.len()}},
-+        "libraries":[{"downloads":{"artifact":{"url":"local:lib","path":"a/b.jar","sha1":sources::sha1_hex(library),"size":library.len()}}}],
-+        "assetIndex":{"id":"test","url":"local:index","sha1":sources::sha1_hex(index.as_bytes()),"size":index.len()}
-+    }).to_string();
-+    let sha = sources::sha1_hex(manifest.as_bytes());
-+    let jar = source.join("libraries/com/mojang/minecraft/1.21.1/minecraft-1.21.1-client.jar");
-+    let lib = source.join("libraries/a/b.jar");
-+    let asset_path = source.join("assets/objects").join(&hash[..2]).join(&hash);
-+    put(&jar, client);
-+    put(&lib, library);
-+    put(&source.join("assets/indexes/test.json"), index.as_bytes());
-+    put(&asset_path, asset);
-+    let fetch = |url: &str| {
-+        if url.starts_with("https://piston-meta.mojang.com/") {
-+            Ok(manifest.as_bytes().to_vec())
-+        } else {
-+            Err(format!("Unexpected network request: {url}"))
-+        }
-+    };
-+    import("1.21.1", &sha, &dest, &[source.clone()], &fetch, &|_| {}).unwrap();
-+    assert_eq!(
-+        fs::read(dest.join("versions/1.21.1/1.21.1.jar")).unwrap(),
-+        client
-+    );
-+    assert_eq!(fs::read(dest.join("libraries/a/b.jar")).unwrap(), library);
-+    assert_eq!(
-+        fs::read(dest.join("assets/objects").join(&hash[..2]).join(&hash)).unwrap(),
-+        asset
-+    );
-+    assert_eq!(fs::read(&jar).unwrap(), client);
-+    assert_eq!(fs::read(&lib).unwrap(), library);
-+    fs::write(&asset_path, b"corrupt").unwrap();
-+    assert!(import("1.21.1", &sha, &tmp.join("bad"), &[source], &fetch, &|_| {}).is_err());
-+    fs::remove_dir_all(tmp).unwrap();
-+}
-diff --git a/launcher/src/other_launchers.rs b/launcher/src/other_launchers.rs
-index 347c0e80987f055c0aa2c7f9a775a5b34d528f87..d9a68c94671ef6f4a3e7d490d2f04e516c8207f5 100644
---- a/launcher/src/other_launchers.rs
-+++ b/launcher/src/other_launchers.rs
-@@ -522,6 +522,10 @@ pub fn in_folder(dir: &Path, launcher: Option<&'static str>) -> Vec<Found> {
-     };
-     let launcher = launcher.unwrap_or(if named(&["multimc", "MultiMC"]) {
-         "MultiMC"
-+    } else if named(&["ElyPrismLauncher"]) {
-+        "ElyPrism"
-+    } else if named(&["FreesmLauncher"]) {
-+        "Freesm Launcher"
-     } else if named(&["PrismLauncher"]) {
-         "Prism Launcher"
-     } else {
-@@ -558,7 +562,9 @@ pub fn scan(os: Os, folders: &Folders) -> Vec<Found> {
-         seen.push(dir.clone());
-         match launcher {
-             OFFICIAL => found.extend(official_profiles(&dir)),
--            "Prism Launcher" | "MultiMC" => found.extend(prism_instances(&dir, launcher)),
-+            "Prism Launcher" | "ElyPrism" | "Freesm Launcher" | "MultiMC" => {
-+                found.extend(prism_instances(&dir, launcher))
-+            }
-             "Modrinth App" => found.extend(modrinth_app_profiles(&dir)),
-             ATLAUNCHER => found.extend(atlauncher_instances(&dir)),
-             _ => {}
-diff --git a/launcher/src/other_launchers/tests.rs b/launcher/src/other_launchers/tests.rs
-index 06add524a944bf9b852e5625462407fba0993c90..da06fc860bd7917b41ef907087216b1f2c755782 100644
---- a/launcher/src/other_launchers/tests.rs
-+++ b/launcher/src/other_launchers/tests.rs
-@@ -642,3 +642,49 @@ fn copying_an_instance_leaves_its_links_behind() {
-     }
-     let _ = fs::remove_dir_all(&root);
- }
-+
-+#[test]
-+fn freesm_windows_instances_are_discovered() {
-+    let root = scratch("freesm-windows");
-+    let instance = root.join("FreesmLauncher/instances/example");
-+    write(&instance.join("instance.cfg"), "[General]\nname=Example\n");
-+    write(
-+        &instance.join("mmc-pack.json"),
-+        &json!({"components": [{"uid": "net.minecraft", "version": "26.4.1"}]}).to_string(),
-+    );
-+    fs::create_dir_all(instance.join("minecraft")).unwrap();
-+    let folders = Folders {
-+        home: root.clone(),
-+        data: root.clone(),
-+        config: root.clone(),
-+    };
-+    let found = scan(Os::Windows, &folders);
-+    assert!(found
-+        .iter()
-+        .any(|i| i.launcher == "Freesm Launcher" && i.name == "Example"));
-+    assert_eq!(in_folder(&instance, None)[0].launcher, "Freesm Launcher");
-+    let _ = fs::remove_dir_all(root);
-+}
-+
-+#[test]
-+fn elyprism_windows_instances_are_discovered() {
-+    let root = scratch("elyprism-windows");
-+    let instance = root.join("ElyPrismLauncher/instances/example");
-+    write(&instance.join("instance.cfg"), "[General]\nname=Example\n");
-+    write(
-+        &instance.join("mmc-pack.json"),
-+        &json!({"components": [{"uid": "net.minecraft", "version": "26.3"}]}).to_string(),
-+    );
-+    fs::create_dir_all(instance.join("minecraft")).unwrap();
-+    let folders = Folders {
-+        home: root.clone(),
-+        data: root.clone(),
-+        config: root.clone(),
-+    };
-+    let found = scan(Os::Windows, &folders);
-+    assert!(found
-+        .iter()
-+        .any(|i| i.launcher == "ElyPrism" && i.name == "Example"));
-+    assert_eq!(in_folder(&instance, None)[0].launcher, "ElyPrism");
-+    let _ = fs::remove_dir_all(root);
-+}
-diff --git a/launcher/src/owner_page.rs b/launcher/src/owner_page.rs
-index 6ab3af1744fd7ff68d34245586faeb5e2d6ad3fa..a6ad6cb8fe5112560b0f4a1b521a55eaa3ab802b 100644
---- a/launcher/src/owner_page.rs
-+++ b/launcher/src/owner_page.rs
-@@ -9,11 +9,20 @@ impl Launcher {
-     /// hasn't read it yet. The data question comes first.
-     pub(crate) fn asking_owner(&self) -> bool {
-         (!horizon_launcher::developer_offline::selected() || sign_in_preview())
--            && (self.owner == Some(false) || sign_in_preview())
-+            && (self.owner_shown() == Some(false) || sign_in_preview())
-             && (self.owner_screen_open || !self.settings.owner_notice_seen || sign_in_preview())
-             && !self.asking_consent()
-     }
- 
-+    /// `owner` as the window shows it: the developer option that lets offline names play without
-+    /// an owner (`dev_options`) hides the gate, as if the keychain hadn't answered yet.
-+    pub(crate) fn owner_shown(&self) -> Option<bool> {
-+        match self.owner {
-+            Some(false) if self.settings.dev_offline => None,
-+            owner => owner,
-+        }
-+    }
-+
-     /// Opens the screen and starts the sign-in on it; a sign-in already under way (its code on
-     /// screen, or Microsoft still answering) is shown as it is, not started over.
-     pub(crate) fn sign_in_to_play(&mut self) {
-@@ -83,6 +92,10 @@ impl Launcher {
-             .child(line(
-                 "No Minecraft install needed: Horizon downloads it from Mojang for your account.",
-                 n.ink_soft,
-+            ))
-+            .child(line(
-+                "Your worlds, offline names and settings stay where they are.",
-+                n.muted,
-             ));
-         let raised = || {
-             div()
-@@ -327,7 +340,10 @@ impl Launcher {
-                     )))
-                     .child(ui::text(14., FontWeight::NORMAL, ink::BODY).child(tr(
-                         "No Minecraft install needed: Horizon downloads it from Mojang for your account.",
--))),
-+                    )))
-+                    .child(ui::text(14., FontWeight::NORMAL, ink::QUIET).child(tr(
-+                        "Your worlds, offline names and settings stay where they are.",
-+                    ))),
-             );
-         card = match state {
-             Shown::Code(uri, user_code) => {
 diff --git a/launcher/src/profile_heads.rs b/launcher/src/profile_heads.rs
 index 554a1f6c5699e88e74756ec9d7e7b7a9ab5ab9ae..39ebabf9d82bdc70eb433ea9e16bec683f22c998 100644
 --- a/launcher/src/profile_heads.rs
@@ -2757,745 +1308,6 @@ index 554a1f6c5699e88e74756ec9d7e7b7a9ab5ab9ae..39ebabf9d82bdc70eb433ea9e16bec68
          for account in accounts {
              let url = account.skin.as_ref().map(|s| s.0.clone());
              if self
-diff --git a/launcher/src/servers_page.rs b/launcher/src/servers_page.rs
-index 09a5674466c10e95cd6dd277b94875b7ed28d736..ad9a52ee0cd7352532d598c63a41fdeb0eb46bc8 100644
---- a/launcher/src/servers_page.rs
-+++ b/launcher/src/servers_page.rs
-@@ -78,6 +78,8 @@ pub(super) enum Field {
-     PostExit,
-     /// Home's memory row (`launch_page.rs`).
-     MemoryLimit,
-+    /// Settings' new offline name (`switch_page.rs`).
-+    OfflineName,
-     DeleteServer,
-     /// Settings' accent as hex (`themes_page.rs`).
-     AccentHex,
-@@ -407,9 +409,13 @@ pub(super) fn keep_running_through_update() {
-         .clear();
- }
- 
--/// The player's own name, to let them in on a friends-only server: the Microsoft account that plays.
-+/// The player's own name, to let them in on a friends-only server: the Microsoft account that plays,
-+/// else the name the game made up for them (`horizon-player.txt`).
- fn own_name(accounts: &Accounts) -> Option<String> {
--    accounts.selected().map(|a| a.name.clone())
-+    accounts
-+        .selected()
-+        .map(|a| a.name.clone())
-+        .or_else(crate::offline_name)
- }
- 
- impl Launcher {
-@@ -1094,7 +1100,7 @@ impl Launcher {
-                         .font_weight(FontWeight::MEDIUM)
-                 })
-                 // The friend field sits in its chip, on the chip's fill.
--                .when(matches!(f, Field::Players), |d| {
-+                .when(matches!(f, Field::Players | Field::OfflineName), |d| {
-                     d.h_full().px(px(14.)).bg(gpui::transparent_black())
-                 })
-                 // The server's command line: the field is the line's middle, on its fill, in mono.
-@@ -1235,6 +1241,7 @@ impl Launcher {
-                 self.save_launch()
-             }
-             Field::MemoryLimit => self.memory_enter(),
-+            Field::OfflineName => self.offline_name_enter(),
-             Field::ShopGift => self.shop.find_soon = true,
-             Field::ServerName | Field::ServerAddress => self.add_server(),
-         }
-@@ -1410,33 +1417,12 @@ impl Launcher {
-         {
-             page = page.child(self.problem_notice(p, cx));
-         }
--        // The banner, with a "Hide" once it has been on screen a while. Nothing at all once hidden.
--        let partner = (!self.settings.partner_hidden).then(|| {
--            let mut slot = div().relative().w(px(600.)).child(super::partner::banner(
--                "partner-servers",
--                600.,
--                &t,
--            ));
--            if self.settings.partner_seen_secs >= super::partner::SEEN_BEFORE_HIDE {
--                slot = slot.child(
--                    super::partner::hide_button("partner-servers-hide", &t).on_click(cx.listener(
--                        |this, _: &ClickEvent, _, cx| {
--                            this.settings.partner_hidden = true;
--                            this.save_settings();
--                            cx.notify();
--                        },
--                    )),
--                );
--            }
--            slot
--        });
-         if self.servers.list.is_empty() {
-             return page
-                 .child(centered(
-                     tr("No server yet. Create one: it takes a few seconds, and with the defaults (accept Minecraft's terms, press Create) you get a friends-only survival world."),
-                     &t,
--                ))
--                .children(partner);
-+                ));
-         }
-         let mut list = div().flex().flex_col();
-         for (i, e) in self.servers.list.clone().into_iter().enumerate() {
-@@ -1482,7 +1468,7 @@ impl Launcher {
-                 &t,
-             ));
-         }
--        page.child(list).children(partner)
-+        page.child(list)
-     }
- 
-     fn add_server_folder(&mut self, cx: &mut Context<Self>) {
-diff --git a/launcher/src/skin_page.rs b/launcher/src/skin_page.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..fc7cc05832677853573d9d43689c3426458a4a75
---- /dev/null
-+++ b/launcher/src/skin_page.rs
-@@ -0,0 +1,264 @@
-+//! Settings > Account's skin panel for an offline name (`horizon_launcher::skins`): the front
-+//! of the skin and the cape, choosing either from a PNG, and the model.
-+use super::*;
-+use gpui::RenderImage;
-+use horizon_launcher::skins::{self, Model};
-+use std::path::PathBuf;
-+use std::sync::Arc;
-+
-+/// A baked preview, or None without one.
-+type Preview = Option<Arc<RenderImage>>;
-+
-+#[derive(Default)]
-+pub(super) struct SkinPanel {
-+    /// The offline name it is for.
-+    pub(super) name: String,
-+    /// The two previews, baked at the window's scale (skin, cape), or None without one.
-+    seen: Option<(f32, Preview, Preview)>,
-+    /// What the last choice did, or why not.
-+    note: Option<Result<String, String>>,
-+}
-+
-+/// Points per skin texel in the preview.
-+const TEXEL: f32 = 6.;
-+
-+impl Launcher {
-+    pub(super) fn open_skin(&mut self, name: String) {
-+        self.skin = match self.skin.take() {
-+            Some(p) if p.name == name => None,
-+            _ => Some(SkinPanel {
-+                name,
-+                ..SkinPanel::default()
-+            }),
-+        };
-+    }
-+
-+    fn save_look(&mut self, change: impl FnOnce(&mut skins::Look)) -> Result<(), String> {
-+        let Some(name) = self.skin.as_ref().map(|p| p.name.clone()) else {
-+            return Ok(());
-+        };
-+        let mut accounts = Accounts::load();
-+        // The name may have been forgotten while a file dialog was open: keep nothing for it.
-+        if !accounts
-+            .offline
-+            .iter()
-+            .any(|n| n.eq_ignore_ascii_case(&name))
-+        {
-+            return Ok(());
-+        }
-+        let mut look = accounts.look(&name);
-+        change(&mut look);
-+        accounts.looks.insert(name.to_ascii_lowercase(), look);
-+        accounts.save()?;
-+        self.accounts = accounts;
-+        if let Some(p) = &mut self.skin {
-+            p.seen = None;
-+        }
-+        Ok(())
-+    }
-+
-+    fn choose_look_file(&mut self, cape: bool, cx: &mut Context<Self>) {
-+        let paths = cx.prompt_for_paths(PathPromptOptions {
-+            files: true,
-+            directories: false,
-+            multiple: false,
-+            prompt: Some(tr("Choose").into()),
-+        });
-+        cx.spawn(async move |this, cx| {
-+            let Ok(Ok(Some(mut paths))) = paths.await else {
-+                return;
-+            };
-+            let Some(path) = paths.pop() else {
-+                return;
-+            };
-+            let _ = this.update(cx, |this, cx| {
-+                this.take_look_file(path, cape);
-+                cx.notify();
-+            });
-+        })
-+        .detach();
-+    }
-+
-+    pub(super) fn take_look_file(&mut self, path: PathBuf, cape: bool) {
-+        let Some(name) = self.skin.as_ref().map(|p| p.name.clone()) else {
-+            return;
-+        };
-+        // The name may have been forgotten while the file dialog was open.
-+        if !Accounts::load()
-+            .offline
-+            .iter()
-+            .any(|n| n.eq_ignore_ascii_case(&name))
-+        {
-+            return;
-+        }
-+        let done = skins::keep(&skins::dir(), &name, &path, cape).and_then(|()| {
-+            self.save_look(|l| match cape {
-+                false => l.skin = true,
-+                true => l.cape = true,
-+            })
-+        });
-+        if let Some(p) = &mut self.skin {
-+            let said = match cape {
-+                false => trf("{name}'s skin is kept.", &[("name", &name)]),
-+                true => trf("{name}'s cape is kept.", &[("name", &name)]),
-+            };
-+            p.note = Some(done.map(|()| said));
-+        }
-+    }
-+
-+    fn previews(&mut self) -> (Preview, Preview) {
-+        let scale = self.scale;
-+        let Some(panel) = &mut self.skin else {
-+            return (None, None);
-+        };
-+        if let Some((s, skin, cape)) = &panel.seen {
-+            if *s == scale {
-+                return (skin.clone(), cape.clone());
-+            }
-+        }
-+        let look = self.accounts.look(&panel.name);
-+        let (skin_file, cape_file) = skins::files(&skins::dir(), &panel.name);
-+        let read = |f: &PathBuf| std::fs::read(f).ok();
-+        let skin = read(&skin_file)
-+            .filter(|_| look.skin)
-+            .and_then(|b| skins::read_skin(&b).ok())
-+            .map(|png| art::bake(&skins::front(&png, look.model), 16, 32, TEXEL, scale));
-+        let cape = read(&cape_file)
-+            .filter(|_| look.cape)
-+            .and_then(|b| skins::read_cape(&b).ok())
-+            .map(|png| art::bake(&skins::cape_front(&png), 10, 16, TEXEL, scale));
-+        panel.seen = Some((scale, skin.clone(), cape.clone()));
-+        (skin, cape)
-+    }
-+
-+    /// The panel, under the offline names while open.
-+    pub(super) fn skin_panel(&mut self, cx: &mut Context<Self>) -> Option<Div> {
-+        let t = self.theme;
-+        let name = self.skin.as_ref()?.name.clone();
-+        if !self.accounts.offline.iter().any(|n| n == &name) {
-+            self.skin = None;
-+            return None;
-+        }
-+        let look = self.accounts.look(&name);
-+        let (skin, cape) = self.previews();
-+        let frame = |w: f32, h: f32, image: Preview, empty: &'static str| {
-+            div()
-+                .flex()
-+                .flex_none()
-+                .items_center()
-+                .justify_center()
-+                .w(px(w + 24.))
-+                .h(px(h + 24.))
-+                .bg(t.well)
-+                .border_2()
-+                .border_color(t.rule)
-+                .child(match image {
-+                    Some(i) => gpui::img(i).w(px(w)).h(px(h)).into_any_element(),
-+                    None => text(theme::CAPTION)
-+                        .text_color(t.muted)
-+                        .child(tr(empty))
-+                        .into_any_element(),
-+                })
-+        };
-+        let weak = cx.entity().downgrade();
-+        let model = segments(
-+            "skin-model",
-+            &[(Model::Classic, "Classic arms"), (Model::Slim, "Slim arms")],
-+            look.model,
-+            &t,
-+            move |m, _, cx| {
-+                let _ = weak.update(cx, |this, cx| {
-+                    let _ = this.save_look(|l| l.model = m);
-+                    cx.notify();
-+                });
-+            },
-+        );
-+        let pick = |id: &'static str, label: &'static str, cape: bool, cx: &mut Context<Self>| {
-+            button(id, label, Kind::Secondary, &t).on_click(cx.listener(
-+                move |this, _: &ClickEvent, _, cx| {
-+                    this.choose_look_file(cape, cx);
-+                    cx.notify();
-+                },
-+            ))
-+        };
-+        let drop = |id: &'static str, label: &'static str, cape: bool, cx: &mut Context<Self>| {
-+            button(id, label, Kind::Ghost, &t).on_click(cx.listener(
-+                move |this, _: &ClickEvent, _, cx| {
-+                    let _ = this.save_look(|l| match cape {
-+                        false => l.skin = false,
-+                        true => l.cape = false,
-+                    });
-+                    cx.notify();
-+                },
-+            ))
-+        };
-+        let mut skin_buttons = div().flex().flex_wrap().gap(px(6.)).child(pick(
-+            "skin-choose",
-+            "Choose a skin…",
-+            false,
-+            cx,
-+        ));
-+        if look.skin {
-+            skin_buttons = skin_buttons.child(drop("skin-remove", "Default skin", false, cx));
-+        }
-+        let mut cape_buttons = div().flex().flex_wrap().gap(px(6.)).child(pick(
-+            "cape-choose",
-+            "Choose a cape…",
-+            true,
-+            cx,
-+        ));
-+        if look.cape {
-+            cape_buttons = cape_buttons.child(drop("cape-remove", "No cape", true, cx));
-+        }
-+        let note = self.skin.as_ref().and_then(|p| p.note.clone());
-+        Some(
-+            plate(&t)
-+                .flex()
-+                .flex_col()
-+                .gap(px(12.))
-+                .px(px(16.))
-+                .py(px(12.))
-+                .when(!t.glass, |d| d.ml(px(40.)))
-+                .child(
-+                    div()
-+                        .flex()
-+                        .gap(px(16.))
-+                        .child(frame(16. * TEXEL, 32. * TEXEL, skin, "Default"))
-+                        .child(frame(10. * TEXEL, 16. * TEXEL, cape, "No cape"))
-+                        .child(
-+                            div()
-+                                .flex()
-+                                .flex_col()
-+                                .items_start()
-+                                .flex_1()
-+                                .min_w_0()
-+                                .gap(px(10.))
-+                                .child(
-+                                    caps(trf("{name}'s skin", &[("name", &name)]))
-+                                        .text_color(t.muted),
-+                                )
-+                                .child(skin_buttons)
-+                                .child(model)
-+                                .child(cape_buttons)
-+                                .children(note.map(|n| match n {
-+                                    Ok(said) => {
-+                                        text(theme::CAPTION).text_color(t.muted).child(said)
-+                                    }
-+                                    Err(e) => text(theme::CAPTION).text_color(t.danger).child(e),
-+                                })),
-+                        ),
-+                )
-+                .child(
-+                    text(theme::CAPTION)
-+                        .text_color(t.muted)
-+                        .line_height(px(16.))
-+                        .child(tr(
-+                            "A 64×64 (or 64×32) skin PNG and a 64×32 cape PNG, kept by the \
-+                     launcher and given to the game when this name plays. The game \
-+                     draws the default skins for now; it uses these once it can. A \
-+                     Microsoft account's skin and cape: coming soon.",
-+                        )),
-+                ),
-+        )
-+    }
-+}
-diff --git a/launcher/src/skins.rs b/launcher/src/skins.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..a70933aa86677d6aeed079d6fb5a5fe2fe7ef0fd
---- /dev/null
-+++ b/launcher/src/skins.rs
-@@ -0,0 +1,183 @@
-+//! Offline skins and capes: a PNG the player picks for an offline name, kept in the launcher's
-+//! `skins/` folder, with its model (classic arms or slim). The game gets them in
-+//! `HORIZON_OFFLINE_SKIN`, `HORIZON_OFFLINE_SKIN_MODEL` and `HORIZON_OFFLINE_CAPE` when that
-+//! name plays, and draws them on the local player (`skins::offline_skin`, `skins::offline_cape`).
-+//!
-+//! Skins are the layout every Java Edition skin uses: 64×64, or the older 64×32 (whose left arm
-+//! and leg are the right ones mirrored). Capes are 64×32 (or the older 22×17).
-+use serde::{Deserialize, Serialize};
-+use std::path::{Path, PathBuf};
-+
-+pub const SKIN_ENV: &str = "HORIZON_OFFLINE_SKIN";
-+pub const MODEL_ENV: &str = "HORIZON_OFFLINE_SKIN_MODEL";
-+pub const CAPE_ENV: &str = "HORIZON_OFFLINE_CAPE";
-+
-+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-+#[serde(rename_all = "lowercase")]
-+pub enum Model {
-+    /// Four-pixel arms ("Steve").
-+    #[default]
-+    Classic,
-+    /// Three-pixel arms ("Alex").
-+    Slim,
-+}
-+
-+impl Model {
-+    pub fn name(self) -> &'static str {
-+        match self {
-+            Model::Classic => "classic",
-+            Model::Slim => "slim",
-+        }
-+    }
-+}
-+
-+/// What an offline name wears.
-+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-+pub struct Look {
-+    #[serde(default)]
-+    pub model: Model,
-+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-+    pub skin: bool,
-+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-+    pub cape: bool,
-+}
-+
-+/// Where an offline name's files are: `skins/<name>.png` and `skins/<name>.cape.png`, the name
-+/// in lowercase (offline names are kept once in any case).
-+pub fn files(dir: &Path, name: &str) -> (PathBuf, PathBuf) {
-+    let key = name.to_ascii_lowercase();
-+    (
-+        dir.join(format!("{key}.png")),
-+        dir.join(format!("{key}.cape.png")),
-+    )
-+}
-+
-+pub fn dir() -> PathBuf {
-+    crate::backend::data_dir().join("skins")
-+}
-+
-+fn decode(bytes: &[u8]) -> Result<image::RgbaImage, String> {
-+    image::load_from_memory_with_format(bytes, image::ImageFormat::Png)
-+        .map(|i| i.to_rgba8())
-+        .map_err(|_| "That isn't a PNG picture.".to_string())
-+}
-+
-+/// A skin's picture, if it is one: 64×64 or 64×32.
-+pub fn read_skin(bytes: &[u8]) -> Result<image::RgbaImage, String> {
-+    let png = decode(bytes)?;
-+    match png.dimensions() {
-+        (64, 64) | (64, 32) => Ok(png),
-+        (w, h) => Err(format!(
-+            "A skin is 64×64 (or the older 64×32) pixels; this one is {w}×{h}."
-+        )),
-+    }
-+}
-+
-+/// A cape's picture, if it is one: 64×32 or 22×17.
-+pub fn read_cape(bytes: &[u8]) -> Result<image::RgbaImage, String> {
-+    let png = decode(bytes)?;
-+    match png.dimensions() {
-+        (64, 32) | (22, 17) => Ok(png),
-+        (w, h) => Err(format!(
-+            "A cape is 64×32 (or the older 22×17) pixels; this one is {w}×{h}."
-+        )),
-+    }
-+}
-+
-+/// A part of the skin copied to the front view: from (x, y), its size, to (x, y), mirrored.
-+type Part = (u32, u32, u32, u32, u32, u32, bool);
-+
-+/// The front of the player, 16×32 texels: head, body, arms and legs, each with its outer layer
-+/// over it (64×64 skins have one for every part; 64×32 only for the head).
-+pub fn front(skin: &image::RgbaImage, model: Model) -> Vec<[u8; 4]> {
-+    let w = 16usize;
-+    let mut out = vec![[0u8; 4]; w * 32];
-+    let modern = skin.height() == 64;
-+    let arm = if model == Model::Slim { 3 } else { 4 };
-+    let mut base: Vec<Part> = vec![
-+        (8, 8, 8, 8, 4, 0, false),            // head
-+        (20, 20, 8, 12, 4, 8, false),         // body
-+        (44, 20, arm, 12, 4 - arm, 8, false), // right arm, on the viewer's left
-+        (4, 20, 4, 12, 4, 20, false),         // right leg
-+    ];
-+    let mut outer: Vec<Part> = vec![(40, 8, 8, 8, 4, 0, false)];
-+    if modern {
-+        base.extend([
-+            (36, 52, arm, 12, 12, 8, false),
-+            (20, 52, 4, 12, 8, 20, false),
-+        ]);
-+        outer.extend([
-+            (20, 36, 8, 12, 4, 8, false),
-+            (44, 36, arm, 12, 4 - arm, 8, false),
-+            (52, 52, arm, 12, 12, 8, false),
-+            (4, 36, 4, 12, 4, 20, false),
-+            (4, 52, 4, 12, 8, 20, false),
-+        ]);
-+    } else {
-+        base.extend([(44, 20, arm, 12, 12, 8, true), (4, 20, 4, 12, 8, 20, true)]);
-+    }
-+    for (layer, parts) in [base, outer].into_iter().enumerate() {
-+        for (fx, fy, pw, ph, tx, ty, mirrored) in parts {
-+            for dy in 0..ph {
-+                for dx in 0..pw {
-+                    let sx = if mirrored { fx + pw - 1 - dx } else { fx + dx };
-+                    let c = skin.get_pixel(sx, fy + dy).0;
-+                    // The base layer is opaque in game; the outer one shows where it is drawn.
-+                    if layer == 0 || c[3] > 0 {
-+                        out[(ty + dy) as usize * w + (tx + dx) as usize] = [c[0], c[1], c[2], 255];
-+                    }
-+                }
-+            }
-+        }
-+    }
-+    out
-+}
-+
-+/// The cape's outside, 10×16 texels.
-+pub fn cape_front(cape: &image::RgbaImage) -> Vec<[u8; 4]> {
-+    let mut out = Vec::with_capacity(160);
-+    for y in 1..17 {
-+        for x in 1..11 {
-+            out.push(cape.get_pixel(x, y).0);
-+        }
-+    }
-+    out
-+}
-+
-+/// Keeps `file` as `name`'s skin (or cape), checked first.
-+pub fn keep(dir: &Path, name: &str, file: &Path, cape: bool) -> Result<(), String> {
-+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
-+    match cape {
-+        false => read_skin(&bytes).map(|_| ())?,
-+        true => read_cape(&bytes).map(|_| ())?,
-+    }
-+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-+    let (skin, cape_file) = files(dir, name);
-+    let to = if cape { cape_file } else { skin };
-+    std::fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))
-+}
-+
-+/// Drops a forgotten name's files (`Accounts::remove_offline`); missing files are fine.
-+pub fn forget(dir: &Path, name: &str) {
-+    let (skin, cape) = files(dir, name);
-+    let _ = std::fs::remove_file(skin);
-+    let _ = std::fs::remove_file(cape);
-+}
-+
-+/// The variables the game gets for `name`'s look.
-+pub fn env(dir: &Path, name: &str, look: &Look) -> Vec<(&'static str, String)> {
-+    let (skin, cape) = files(dir, name);
-+    let mut out = Vec::new();
-+    if look.skin && skin.is_file() {
-+        out.push((SKIN_ENV, skin.to_string_lossy().into_owned()));
-+        out.push((MODEL_ENV, look.model.name().to_string()));
-+    }
-+    if look.cape && cape.is_file() {
-+        out.push((CAPE_ENV, cape.to_string_lossy().into_owned()));
-+    }
-+    out
-+}
-+
-+#[cfg(test)]
-+#[path = "skins/tests.rs"]
-+mod tests;
-diff --git a/launcher/src/skins/tests.rs b/launcher/src/skins/tests.rs
-new file mode 100644
-index 0000000000000000000000000000000000000000..69f957b74f7de6ddd05134fd56bc6b89757016d7
---- /dev/null
-+++ b/launcher/src/skins/tests.rs
-@@ -0,0 +1,124 @@
-+use super::*;
-+
-+/// A skin whose every texel says where it is: red = x, green = y.
-+fn mapped(height: u32) -> image::RgbaImage {
-+    image::RgbaImage::from_fn(64, height, |x, y| image::Rgba([x as u8, y as u8, 0, 255]))
-+}
-+
-+fn png(img: &image::RgbaImage) -> Vec<u8> {
-+    let mut out = std::io::Cursor::new(Vec::new());
-+    img.write_to(&mut out, image::ImageFormat::Png).unwrap();
-+    out.into_inner()
-+}
-+
-+#[test]
-+fn the_front_view_takes_each_part_from_its_place() {
-+    let mut skin = mapped(64);
-+    // No outer layer, except one hat texel.
-+    for (x, y) in (0..64).flat_map(|x| (0..64).map(move |y| (x, y))) {
-+        let outer = (40..48).contains(&x) && y < 16
-+            || (16..56).contains(&x) && (32..48).contains(&y)
-+            || (0..16).contains(&x) && (48..64).contains(&y)
-+            || (48..64).contains(&x) && (48..64).contains(&y);
-+        if outer {
-+            skin.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
-+        }
-+    }
-+    skin.put_pixel(41, 9, image::Rgba([200, 0, 9, 255]));
-+    let f = front(&skin, Model::Classic);
-+    let at = |x: usize, y: usize| f[y * 16 + x];
-+    assert_eq!(at(4, 0), [8, 8, 0, 255], "head front starts at (8, 8)");
-+    assert_eq!(at(5, 1), [200, 0, 9, 255], "the hat covers it");
-+    assert_eq!(at(4, 8), [20, 20, 0, 255], "body");
-+    assert_eq!(at(0, 8), [44, 20, 0, 255], "right arm");
-+    assert_eq!(
-+        at(12, 8),
-+        [36, 52, 0, 255],
-+        "left arm, its own on a 64×64 skin"
-+    );
-+    assert_eq!(at(8, 20), [20, 52, 0, 255], "left leg");
-+    let slim = front(&skin, Model::Slim);
-+    assert_eq!(slim[8 * 16], [0, 0, 0, 0], "slim arms leave a column");
-+    assert_eq!(slim[8 * 16 + 1], [44, 20, 0, 255]);
-+}
-+
-+#[test]
-+fn an_old_skin_mirrors_its_right_limbs() {
-+    let f = front(&mapped(32), Model::Classic);
-+    let at = |x: usize, y: usize| f[y * 16 + x];
-+    assert_eq!(
-+        at(12, 8),
-+        [47, 20, 0, 255],
-+        "the left arm is the right one mirrored"
-+    );
-+    assert_eq!(at(15, 8), [44, 20, 0, 255]);
-+    assert_eq!(at(8, 20), [7, 20, 0, 255]);
-+}
-+
-+#[test]
-+fn only_skin_and_cape_sizes_are_kept() {
-+    assert!(read_skin(&png(&mapped(64))).is_ok());
-+    assert!(read_skin(&png(&mapped(32))).is_ok());
-+    let big = image::RgbaImage::new(128, 128);
-+    assert_eq!(
-+        read_skin(&png(&big)).unwrap_err(),
-+        "A skin is 64×64 (or the older 64×32) pixels; this one is 128×128."
-+    );
-+    assert!(read_skin(b"not a png").unwrap_err().contains("isn't a PNG"));
-+    assert!(read_cape(&png(&mapped(32))).is_ok());
-+    assert!(read_cape(&png(&image::RgbaImage::new(22, 17))).is_ok());
-+    assert!(read_cape(&png(&mapped(64))).is_err());
-+    assert_eq!(cape_front(&mapped(32))[0], [1, 1, 0, 255]);
-+}
-+
-+#[test]
-+fn a_kept_look_reaches_the_game_only_with_its_files() {
-+    let root = std::env::temp_dir().join(format!("horizon-skins-{}", std::process::id()));
-+    let _ = std::fs::remove_dir_all(&root);
-+    std::fs::create_dir_all(&root).unwrap();
-+    let (good, bad) = (root.join("alex.png"), root.join("big.png"));
-+    std::fs::write(&good, png(&mapped(64))).unwrap();
-+    std::fs::write(&bad, png(&image::RgbaImage::new(10, 10))).unwrap();
-+    let dir = root.join("skins");
-+    let look = Look {
-+        model: Model::Slim,
-+        skin: true,
-+        cape: true,
-+    };
-+    assert!(env(&dir, "Alex", &look).is_empty(), "nothing kept yet");
-+    keep(&dir, "Alex", &good, false).unwrap();
-+    assert!(keep(&dir, "Alex", &bad, true).is_err());
-+    let (skin, _) = files(&dir, "ALEX");
-+    assert_eq!(
-+        env(&dir, "alex", &look),
-+        [
-+            (SKIN_ENV, skin.to_string_lossy().into_owned()),
-+            (MODEL_ENV, "slim".to_string())
-+        ]
-+    );
-+    assert_eq!(
-+        serde_json::to_string(&Look::default()).unwrap(),
-+        r#"{"model":"classic"}"#
-+    );
-+    std::fs::remove_dir_all(&root).unwrap();
-+}
-+
-+#[test]
-+fn forgetting_a_name_drops_its_files() {
-+    let root = std::env::temp_dir().join(format!("horizon-skins-forget-{}", std::process::id()));
-+    let _ = std::fs::remove_dir_all(&root);
-+    std::fs::create_dir_all(&root).unwrap();
-+    let (src, cape_src) = (root.join("alex.png"), root.join("cape.png"));
-+    std::fs::write(&src, png(&mapped(64))).unwrap();
-+    std::fs::write(&cape_src, png(&mapped(32))).unwrap();
-+    let dir = root.join("skins");
-+    keep(&dir, "Alex", &src, false).unwrap();
-+    keep(&dir, "Alex", &cape_src, true).unwrap();
-+    let (skin, cape) = files(&dir, "Alex");
-+    assert!(skin.is_file() && cape.is_file());
-+    forget(&dir, "ALEX");
-+    assert!(!skin.exists() && !cape.exists());
-+    // A name that never had files is forgotten all the same.
-+    forget(&dir, "Alex");
-+    std::fs::remove_dir_all(&root).unwrap();
-+}
-diff --git a/launcher/src/sources.rs b/launcher/src/sources.rs
-index 302da5ca9a0e2bf5d1f1504a9ec16a14024981f9..ea693a0491f62db2e4d938f29d2d5f84506aaa55 100644
---- a/launcher/src/sources.rs
-+++ b/launcher/src/sources.rs
-@@ -155,6 +155,8 @@ pub fn known_folders(os: Os, f: &Folders) -> Vec<(&'static str, PathBuf)> {
-         Os::Windows => vec![
-             (OFFICIAL, f.data.join(".minecraft")),
-             ("Prism Launcher", f.data.join("PrismLauncher")),
-+            ("ElyPrism", f.data.join("ElyPrismLauncher")),
-+            ("Freesm Launcher", f.data.join("FreesmLauncher")),
-             ("Modrinth App", f.data.join("ModrinthApp")),
-             ("ATLauncher", f.data.join("ATLauncher")),
-             ("Dawn Client", f.data.join(".dawn")),
-@@ -283,6 +285,8 @@ fn launcher_of(path: &Path) -> Option<&'static str> {
-         .filter_map(|name| name.to_str())
-         .find_map(|name| match name {
-             "PrismLauncher" => Some("Prism Launcher"),
-+            "ElyPrismLauncher" => Some("ElyPrism"),
-+            "FreesmLauncher" => Some("Freesm Launcher"),
-             "multimc" | "MultiMC" => Some("MultiMC"),
-             "ModrinthApp" | "com.modrinth.theseus" => Some("the Modrinth App"),
-             "atlauncher" | "ATLauncher" => Some("ATLauncher"),
-diff --git a/launcher/src/sources_tests.rs b/launcher/src/sources_tests.rs
-index f467a90d9f5585517fd53c4e63b8596417612e40..dde11dda1bb48af1a1ae71e2d03cb874d5a8d0db 100644
---- a/launcher/src/sources_tests.rs
-+++ b/launcher/src/sources_tests.rs
-@@ -623,6 +623,8 @@ fn each_system_has_its_launcher_folders() {
-         got[0],
-         "the official launcher: C:/Users/r/AppData/Roaming/.minecraft"
-     );
-+    assert!(got.contains(&"ElyPrism: C:/Users/r/AppData/Roaming/ElyPrismLauncher".into()));
-+    assert!(got.contains(&"Freesm Launcher: C:/Users/r/AppData/Roaming/FreesmLauncher".into()));
-     assert!(got.contains(&"ATLauncher: C:/Users/r/AppData/Roaming/ATLauncher".into()));
-     assert!(got.contains(&"Dawn Client: C:/Users/r/AppData/Roaming/.dawn".into()));
-     assert!(got.contains(&"the CurseForge app: C:/Users/r/curseforge/minecraft/Install".into()));
-diff --git a/launcher/src/startup.rs b/launcher/src/startup.rs
-index 96361397bb8b27a466c0dea7c5161e56aac3ab8c..88a8945b85f04264a0c2e0114c7504c14fe2cabd 100644
---- a/launcher/src/startup.rs
-+++ b/launcher/src/startup.rs
-@@ -70,6 +70,20 @@ pub(super) fn after_first_frame(window: &mut Window, work: impl FnOnce() + Send
- }
- 
- fn run_launcher() {
-+    // Keep account files separate from an ordinary Horizon install unless explicitly configured.
-+    if std::env::var_os("HORIZON_LAUNCHER_HOME").is_none() {
-+        if let Some(data) = dirs::data_dir() {
-+            std::env::set_var(
-+                "HORIZON_LAUNCHER_HOME",
-+                data.join("horizon-launcher-privacy-patcher"),
-+            );
-+        }
-+    }
-+    // Set before starting worker threads. Child game processes inherit the opt-out.
-+    std::env::set_var("HORIZON_TELEMETRY_URL", "off");
-+    std::env::set_var("HORIZON_NO_HEARTBEAT", "1");
-+    // The source-based updater must validate and rebuild before replacing this executable.
-+    std::env::set_var("HORIZON_LAUNCHER_NO_SELF_UPDATE", "1");
-     // First, before any other thread reads the environment.
-     horizon_launcher::update_handoff::take_min_restarted_env();
-     if let Some(code) = backend::prepare_job::worker() {
 diff --git a/launcher/src/switch_page.rs b/launcher/src/switch_page.rs
 index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a7c2f4e30 100644
 --- a/launcher/src/switch_page.rs
@@ -3792,103 +1604,3 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
  }
  
  #[cfg(test)]
-diff --git a/launcher/src/telemetry.rs b/launcher/src/telemetry.rs
-index ef913bc4b7563933cf11e5fa49ff01619d75712c..4d3feecad6f780262162f77af710c5ad088101de 100644
---- a/launcher/src/telemetry.rs
-+++ b/launcher/src/telemetry.rs
-@@ -52,14 +52,12 @@ pub const NEVER: &str = "Never sent: your account name or UUID, world names, ser
- /// first-run welcome and question, in Settings, and once on the Play page to players who
- /// answered before it existed.
- pub const PING_NAME: &str = "\"I'm playing\" ping";
--pub const PING_SUMMARY: &str = "Tells Horizon, anonymously, that you're playing, so the launcher can show how many people play right now.";
--pub const PING: &str = "While you play, the game sends an anonymous \"I'm playing\" ping once a minute, so the launcher can show how many people play Horizon right now. It holds: a random number made when the game starts and forgotten when it closes, the Horizon version, your OS (Linux, macOS or Windows), and whether you have a world open to LAN or friends. It doesn't hold: your account, your install ID, world or server names, or anything you do in the game, and the server doesn't keep your IP address. It is on unless you turn it off.";
-+pub const PING_SUMMARY: &str = "Disabled in this privacy build.";
-+pub const PING: &str = "This privacy build disables the Horizon telemetry endpoint and the playing ping for the launcher and game processes it starts.";
- 
--/// The game sends the [`PING`] unless the player turned it off (`Settings::ping_off`).
--pub fn ping_only_if_allowed(cmd: &mut std::process::Command, allowed: bool) {
--    if !allowed {
--        cmd.env("HORIZON_NO_HEARTBEAT", "1");
--    }
-+/// This privacy build always disables the [`PING`] regardless of `Settings::ping_off`.
-+pub fn ping_only_if_allowed(cmd: &mut std::process::Command, _allowed: bool) {
-+    cmd.env("HORIZON_NO_HEARTBEAT", "1");
- }
- 
- /// How many play Horizon now (exact), if the server says.
-diff --git a/launcher/src/wardrobe_page.rs b/launcher/src/wardrobe_page.rs
-index a250299bf89f1edc595cf6b2395f23ad7a4e455e..6b9c53b60e69edd466d71a492b019851cf438627 100644
---- a/launcher/src/wardrobe_page.rs
-+++ b/launcher/src/wardrobe_page.rs
-@@ -534,9 +534,12 @@ impl Launcher {
-         .detach();
-     }
- 
--    /// The account the page is for: the selected one.
-+    /// The account the page is for: the selected one, if it signed in with Microsoft.
-     fn wardrobe_account(&self) -> Option<account::Account> {
--        self.accounts.selected().cloned()
-+        match self.accounts.player() {
-+            account::Player::Microsoft(_) => self.accounts.selected().cloned(),
-+            _ => None,
-+        }
-     }
- 
-     /// A trip came back: keep what it learnt, say how it went.
-diff --git a/launcher/tests/owner_gate.rs b/launcher/tests/owner_gate.rs
-index 4450042a600a8a1fd9dd5264b7c1fa213771c774..487a32fc6692241b5012c3d710b06002569b4380 100644
---- a/launcher/tests/owner_gate.rs
-+++ b/launcher/tests/owner_gate.rs
-@@ -1,13 +1,12 @@
--//! The owner gate from the outside: with no account that owns Minecraft: Java Edition in the
--//! launcher, neither `horizon-launcher play` nor the MCP server's play starts the game.
-+//! Offline play still requires a prepared version, for both CLI and MCP entry points.
- use std::io::Write;
- use std::path::{Path, PathBuf};
- use std::process::{Command, Output, Stdio};
- 
--const REFUSED: &str = "Sign in with a Microsoft account that owns Minecraft: Java Edition to play.";
-+const NOT_PREPARED: &str = "is not prepared yet";
- 
--/// Fresh homes with one installed (not prepared) version and an offline name from an older
--/// launcher, as a player who played offline before the gate has.
-+/// Fresh homes with one installed (not prepared) version and an offline name, as a player who
-+/// played offline before the gate has.
- fn home(name: &str) -> PathBuf {
-     let root =
-         std::env::temp_dir().join(format!("horizon-owner-gate-{name}-{}", std::process::id()));
-@@ -44,14 +43,13 @@ fn text(out: &Output) -> String {
- }
- 
- #[test]
--fn the_cli_refuses_to_play_without_an_owner() {
-+fn the_cli_requires_a_prepared_version_for_offline_play() {
-     let root = home("cli");
-     let out = launcher(&root, &["play"]).output().unwrap();
-     let said = text(&out);
-     assert!(!out.status.success(), "{said}");
--    assert!(said.contains(REFUSED), "{said}");
--    assert!(said.contains("horizon-launcher account sign-in"), "{said}");
--    // Nothing of the game ran, and a refusal doesn't rewrite the accounts.
-+    assert!(said.contains(NOT_PREPARED), "{said}");
-+    // Nothing of the game ran, and the offline name is still there.
-     assert!(!root.join("game/sessions").exists());
-     let accounts = std::fs::read_to_string(root.join("launcher/accounts.json")).unwrap();
-     assert!(accounts.contains("Builder_1"), "{accounts}");
-@@ -88,7 +86,7 @@ fn prepare_download_explains_the_sign_in_requirement() {
- }
- 
- #[test]
--fn the_mcp_server_refuses_to_play_without_an_owner() {
-+fn the_mcp_server_requires_a_prepared_version_for_offline_play() {
-     let root = home("mcp");
-     let mut child = launcher(&root, &["mcp"])
-         .stdin(Stdio::piped())
-@@ -113,6 +111,6 @@ fn the_mcp_server_refuses_to_play_without_an_owner() {
-         .expect("a reply to play");
-     assert_eq!(reply["result"]["isError"], true, "{reply}");
-     let said = reply["result"]["content"][0]["text"].as_str().unwrap();
--    assert!(said.contains(REFUSED), "{said}");
-+    assert!(said.contains(NOT_PREPARED), "{said}");
-     let _ = std::fs::remove_dir_all(&root);
- }
