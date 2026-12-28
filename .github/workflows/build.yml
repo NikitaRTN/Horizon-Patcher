@@ -271,9 +271,10 @@ jobs:
           done
 
   # Build the native Windows x64 horizon-launcher.exe (gpui-fast-windows requires Windows DirectX fxc)
-  # and assemble/smoke-test HorizonPatcher.exe in parallel with test-launcher.
+  # and assemble/smoke-test HorizonPatcher.exe after test-launcher passes so broken upstream tags
+  # fail fast in ~4 min instead of burning ~20-30 min on Windows.
   build-launcher:
-    needs: prepare
+    needs: [prepare, test-launcher]
     if: needs.prepare.outputs.publish == 'true'
     runs-on: windows-latest
     timeout-minutes: 40
@@ -414,13 +415,25 @@ jobs:
           "PATCH_PAYLOAD_SHA256=$sha" >> $env:GITHUB_ENV
           "UNCOMPRESSED_PAYLOAD=$payload" >> $env:GITHUB_ENV
           Write-Host "Compressed launcher: $((Get-Item $payload).Length) -> $((Get-Item $compressed).Length) bytes"
-      - name: Restore Cargo dependency cache (patcher)
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Compute patcher cache key
+        id: patcher-key
+        shell: pwsh
+        run: |
+          $bytes = [Text.Encoding]::UTF8.GetBytes("$(rustc -Vv)`n$env:RUSTFLAGS")
+          $sha = [Security.Cryptography.SHA256]::Create()
+          $envHash = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant().Substring(0, 16)
+          $lockHash = (Get-FileHash Cargo.lock -Algorithm SHA256).Hash.ToLowerInvariant().Substring(0, 16)
+          "key=patcher-win-target-$env:RUNNER_OS-$env:RUNNER_ARCH-$envHash-$lockHash" >> $env:GITHUB_OUTPUT
+          "restore_prefix=patcher-win-target-$env:RUNNER_OS-$env:RUNNER_ARCH-$envHash-" >> $env:GITHUB_OUTPUT
+      # Use actions/cache on ./target instead of a second Swatinem/rust-cache so post-job cleanup
+      # never deletes .cargo/bin/cargo.exe before the launcher rust-cache step saves.
+      - name: Restore Cargo target cache (patcher)
+        id: patcher-cache
+        uses: actions/cache/restore@v4
         with:
-          workspaces: . -> target
-          shared-key: patcher-win-release
-          env-vars: CARGO CC CFLAGS CXX CMAKE RUST
-          save-if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+          path: target
+          key: ${{ steps.patcher-key.outputs.key }}
+          restore-keys: ${{ steps.patcher-key.outputs.restore_prefix }}
       - name: Test and build the portable patcher
         shell: pwsh
         run: |
@@ -430,6 +443,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Patcher build failed' }
           New-Item -ItemType Directory dist | Out-Null
           Copy-Item target/release/horizon-patcher.exe dist/HorizonPatcher.exe
+      - name: Save Cargo target cache (patcher)
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && steps.patcher-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: target
+          key: ${{ steps.patcher-key.outputs.key }}
       - name: Smoke test safe replacement with temporary fixtures
         shell: pwsh
         run: |
@@ -499,10 +518,19 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
     steps:
       - name: Verify parallel build and test results
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          UPSTREAM_TAG: ${{ needs.prepare.outputs.upstream_tag }}
+          UPSTREAM_COMMIT: ${{ needs.prepare.outputs.upstream_commit }}
+          PATCH_BASE: ${{ needs.prepare.outputs.patch_base }}
           PREPARE_RESULT: ${{ needs.prepare.result }}
           PUBLISH: ${{ needs.prepare.outputs.publish }}
           TEST_RESULT: ${{ needs.test-launcher.result }}
@@ -525,6 +553,32 @@ jobs:
           if [[ "$BUILD_RESULT" != "success" ]]; then
             echo "::error::build-launcher job did not succeed (result: $BUILD_RESULT)"
             failed=1
+          fi
+          if [[ "$failed" -ne 0 && "$EVENT_NAME" == "schedule" && -n "$UPSTREAM_TAG" ]]; then
+            body_file=$(mktemp -t horizon-build-fail-XXXXXX.md)
+            trap 'rm -f "$body_file"' EXIT
+            gh label create auto-adaptation --repo "$GITHUB_REPOSITORY" --color D93F0B --description "Upstream adaptation conflicts requiring manual review" 2>/dev/null || true
+            marker="<!-- blocked: tag=${UPSTREAM_TAG} sha=${GITHUB_SHA} -->"
+            title="Adaptation needed for ${UPSTREAM_TAG}"
+            compare_url="https://github.com/horizon-rust/horizon/compare/${PATCH_BASE}...${UPSTREAM_TAG}"
+            run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            cat <<EOF > "$body_file"
+          ${marker}
+          Automated build failed for upstream \`${UPSTREAM_TAG}\` (\`${UPSTREAM_COMMIT}\`) against commit \`${GITHUB_SHA}\`.
+
+          - \`test-launcher\`: \`${TEST_RESULT}\`
+          - \`build-launcher\`: \`${BUILD_RESULT}\`
+          - Compare upstream: ${compare_url}
+          - Failed run: ${run_url}
+          EOF
+            existing=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label auto-adaptation --limit 50 --json number | jq -r '.[0].number // empty')
+            if [[ -n "$existing" ]]; then
+              gh issue edit "$existing" --repo "$GITHUB_REPOSITORY" --title "$title" --body-file "$body_file"
+              echo "::notice::Updated existing auto-adaptation issue #${existing} for ${UPSTREAM_TAG}."
+            else
+              gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --label auto-adaptation --body-file "$body_file"
+              echo "::notice::Created auto-adaptation issue for ${UPSTREAM_TAG}."
+            fi
           fi
           exit "$failed"
       - name: Download pending launcher cache

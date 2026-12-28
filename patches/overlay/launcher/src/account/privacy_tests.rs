@@ -141,12 +141,12 @@ fn signed_in(store: &MemoryStore, secrets: &Secrets) -> Accounts {
 fn offline_names_play_only_beside_an_owner() {
     let store = MemoryStore::default();
     let mut accounts = Accounts::default();
-    let refused = accounts.play_as(&store, Player::Offline("Builder_1".into()));
+    let refused = accounts.play_as_player(&store, Player::Offline("Builder_1".into()));
     assert_eq!(refused.unwrap_err(), OFFLINE_NEEDS_OWNER);
     assert!(accounts.offline.is_empty());
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
     accounts
-        .play_as(&store, Player::Offline("Builder_1".into()))
+        .play_as_player(&store, Player::Offline("Builder_1".into()))
         .unwrap();
     // Signing the last owner out keeps the name, which no longer plays.
     accounts.remove(&store, UUID).unwrap();
@@ -156,7 +156,7 @@ fn offline_names_play_only_beside_an_owner() {
     let (_, ep) = mock(|_| {});
     assert!(launch(&ep, Some("test-client"), &store, &mut accounts).is_err());
     assert!(accounts
-        .play_as(&store, Player::Offline("Builder_2".into()))
+        .play_as_player(&store, Player::Offline("Builder_2".into()))
         .is_err());
 }
 
@@ -218,22 +218,22 @@ fn offline_names_switch_with_accounts() {
     };
     assert_eq!(a.player(), Player::Microsoft("abc".into()));
     assert_eq!(a.name_arg(), None);
-    a.play_as(&store, Player::Offline("Builder_1".into()))
+    a.play_as_player(&store, Player::Offline("Builder_1".into()))
         .unwrap();
     assert_eq!(a.player(), Player::Offline("Builder_1".into()));
     assert_eq!(a.name_arg(), Some("Builder_1"));
     // Kept once, as first written, whatever the case.
-    a.play_as(&store, Player::Offline("builder_1".into()))
+    a.play_as_player(&store, Player::Offline("builder_1".into()))
         .unwrap();
     assert_eq!(a.offline, ["Builder_1"]);
     assert_eq!(a.name_arg(), Some("Builder_1"));
     assert!(a.add_offline("no spaces").is_err());
     assert!(a.add_offline("ab").is_err());
     assert!(a.add_offline("seventeen_letters").is_err());
-    a.play_as(&store, Player::Microsoft("abc".into())).unwrap();
+    a.play_as_player(&store, Player::Microsoft("abc".into())).unwrap();
     assert_eq!(a.name_arg(), None, "an account plays with its own name");
-    assert!(a.play_as(&store, Player::Microsoft("zzz".into())).is_err());
-    a.play_as(&store, Player::Offline("Builder_1".into()))
+    assert!(a.play_as_player(&store, Player::Microsoft("zzz".into())).is_err());
+    a.play_as_player(&store, Player::Offline("Builder_1".into()))
         .unwrap();
     // Forgetting drops the look and the name's skin and cape files too.
     let dir = std::env::temp_dir().join(format!("horizon-accounts-{}", std::process::id()));
@@ -279,7 +279,7 @@ fn saving_keeps_offline_selection_and_skins_during_late_renewal() {
     before.save_to(&file).unwrap();
     let renewed = Accounts::load_from(&file);
     let mut now = Accounts::load_from(&file);
-    now.play_as(&store, Player::Offline("Builder_1".into())).unwrap();
+    now.play_as_player(&store, Player::Offline("Builder_1".into())).unwrap();
     now.save_to(&file).unwrap();
     renewed.save_renewed_to(&store, &file).unwrap();
     let saved = Accounts::load_from(&file);

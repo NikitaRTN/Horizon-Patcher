@@ -502,12 +502,6 @@ RULE_ONLY_RULES: tuple[Rule, ...] = (
         '            .children(self.agents_section(cx))\n',
         '            .children(self.dev_options_section(cx))\n',
     ),
-    replace_exact(
-        'blocks_settings.play_as_player',
-        'launcher/src/blocks_settings.rs',
-        'this.play_as(&uuid);',
-        'this.play_as(account::Player::Microsoft(uuid.clone()));',
-    ),
     # collection.rs
     replace_exact(
         'collection.top_border',

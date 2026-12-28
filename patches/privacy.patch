@@ -1,5 +1,5 @@
 diff --git a/launcher/src/account.rs b/launcher/src/account.rs
-index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02c7770614 100644
+index e052504d286d31fb88641df8c6708cbb1d662468..bff4691a1ba6583597738e54e7261e06110a20a0 100644
 --- a/launcher/src/account.rs
 +++ b/launcher/src/account.rs
 @@ -7,7 +7,7 @@
@@ -11,7 +11,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
  //! The game binary itself, its harnesses and the servers don't go through the launcher's gate.
  //!
  //! The Azure app (client ID) is Horizon's own and is configuration: `HORIZON_MSA_CLIENT_ID` at
-@@ -2399,14 +2399,33 @@ pub fn in_secrets_file() -> bool {
+@@ -2405,14 +2405,33 @@ pub fn in_secrets_file() -> bool {
  #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
  pub struct Accounts {
      pub accounts: Vec<Account>,
@@ -52,7 +52,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
  
  /// The secrets an account keeps in `store`, if it still has them there.
  fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
-@@ -2417,6 +2436,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
+@@ -2423,6 +2442,12 @@ fn secrets_in(store: &dyn SecretStore, uuid: &str) -> Option<Secrets> {
          .and_then(|s| serde_json::from_str(&s).ok())
  }
  
@@ -65,7 +65,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
  impl Accounts {
      pub(crate) fn path() -> PathBuf {
          crate::backend::data_dir().join("accounts.json")
-@@ -2453,16 +2478,6 @@ impl Accounts {
+@@ -2459,16 +2484,6 @@ impl Accounts {
              let _ = std::fs::remove_file(&tmp);
              return Err(e.to_string());
          }
@@ -82,7 +82,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
          Ok(())
      }
      /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
-@@ -2481,19 +2496,18 @@ impl Accounts {
+@@ -2487,19 +2502,18 @@ impl Accounts {
          // A changed profile still goes through the lock below and is merged into the list
          // as it is then, so sign-ins and sign-outs meanwhile stay.
          let saved = Self::load_from(path);
@@ -114,7 +114,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
          if unchanged {
              return Ok(());
          }
-@@ -2502,7 +2516,7 @@ impl Accounts {
+@@ -2508,7 +2522,7 @@ impl Accounts {
          for account in &self.accounts {
              saved.update(account.clone());
          }
@@ -123,7 +123,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
              saved.selected = self
                  .selected
                  .clone()
-@@ -2550,7 +2564,7 @@ impl Accounts {
+@@ -2556,7 +2570,7 @@ impl Accounts {
          Ok(())
      }
      /// Whether an account here owned the game at its last check (the keychain's answer, no
@@ -132,14 +132,10 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      pub fn has_owner(&self, store: &dyn SecretStore) -> bool {
          // The selected account first: it owning the game ends the search after one account's
          // item, without waiting for any other keychain reads.
-@@ -2576,15 +2590,112 @@ impl Accounts {
+@@ -2582,6 +2596,15 @@ impl Accounts {
          store.any_matching(&rest, &mut owns)
      }
  
--    /// Plays as the signed-in account `uuid`.
--    pub fn play_as(&mut self, uuid: &str) -> Result<(), String> {
--        if !self.accounts.iter().any(|a| a.uuid == uuid) {
--            return Err("That account isn't signed in.".into());
 +    /// Who plays now.
 +    pub fn player(&self) -> Player {
 +        match (self.selected(), &self.offline_selected) {
@@ -149,13 +145,20 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
 +        }
 +    }
 +
+     /// Plays as the signed-in account `uuid`.
+     pub fn play_as(&mut self, uuid: &str) -> Result<(), String> {
+         if !self.accounts.iter().any(|a| a.uuid == uuid) {
+@@ -2591,6 +2614,103 @@ impl Accounts {
+         Ok(())
+     }
+ 
 +    /// Plays as `who`: an account, an offline name (kept, only beside an account that owns the
 +    /// game), or the game's own name.
-+    pub fn play_as(&mut self, store: &dyn SecretStore, who: Player) -> Result<(), String> {
++    pub fn play_as_player(&mut self, store: &dyn SecretStore, who: Player) -> Result<(), String> {
 +        self.play_as_with(store, who, false)
 +    }
 +
-+    /// [`Self::play_as`], where `offline_without_owner` (the window's hidden developer option,
++    /// [`Self::play_as_player`], where `offline_without_owner` (the window's hidden developer option,
 +    /// `backend::Settings::dev_offline`) lets an offline name play without an account that owns
 +    /// the game.
 +    pub fn play_as_with(
@@ -183,11 +186,10 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
 +                self.selected = None;
 +                self.offline_selected = None;
 +            }
-         }
--        self.selected = Some(uuid.to_string());
-         Ok(())
-     }
- 
++        }
++        Ok(())
++    }
++
 +    /// Keeps an offline name (once, in any case); returns it as kept.
 +    fn add_offline(&mut self, name: &str) -> Result<String, String> {
 +        let name = name.trim();
@@ -250,7 +252,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      /// A renewed profile (its name or skin changed) in place of the old one; who plays stays.
      fn update(&mut self, account: Account) {
          if let Some(a) = self.accounts.iter_mut().find(|a| a.uuid == account.uuid) {
-@@ -2611,8 +2722,9 @@ impl Accounts {
+@@ -2617,8 +2737,9 @@ impl Accounts {
          Ok(accounts)
      }
  
@@ -262,7 +264,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
          store.delete(uuid)?;
          self.accounts.retain(|a| a.uuid != uuid);
          if self.selected.as_deref() == Some(uuid) {
-@@ -2625,9 +2737,8 @@ impl Accounts {
+@@ -2631,9 +2752,8 @@ impl Accounts {
  /// No account in the launcher owns Minecraft: Java Edition: the game must not start.
  #[derive(Debug, Default, PartialEq)]
  pub struct NoOwner {
@@ -274,7 +276,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      pub keyring: Option<String>,
  }
  impl std::fmt::Display for NoOwner {
-@@ -2657,8 +2768,8 @@ impl NoOwner {
+@@ -2663,8 +2783,8 @@ impl NoOwner {
  /// The owner gate's pass for one launch.
  #[derive(Debug, Default)]
  pub struct Launch {
@@ -285,7 +287,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      pub session: Option<(Account, Secrets)>,
      /// Why the selected account plays without its session this time.
      pub offline: Option<String>,
-@@ -2867,37 +2978,45 @@ fn launch_inner(
+@@ -2873,37 +2993,45 @@ fn launch_inner(
      }
  }
  
@@ -355,7 +357,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      }
  }
  
-@@ -3184,14 +3303,19 @@ pub struct GameSession {
+@@ -3190,14 +3318,19 @@ pub struct GameSession {
  }
  
  /// The owner gate for the game about to start, then the selected account's session in a file
@@ -377,7 +379,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      )?;
      let env = split_sessions(
          game_home,
-@@ -3208,7 +3332,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
+@@ -3214,7 +3347,7 @@ pub fn session_for_game(game_home: &Path) -> Result<GameSession, NoOwner> {
  /// plays changes for this launch only, so several games can play as several accounts at once
  /// (#4952). What the services renewed (tokens, names, skins) is still kept; which account
  /// `account select` picked is not touched.
@@ -386,7 +388,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      let mut accounts = Accounts::load();
      let pass = launch_as(
          &Endpoints::live(),
-@@ -3238,13 +3362,21 @@ fn launch_as(
+@@ -3244,13 +3377,21 @@ fn launch_as(
      client_id: Option<&str>,
      store: &dyn SecretStore,
      accounts: &mut Accounts,
@@ -403,7 +405,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
 -        .play_as(who)
 -        .and_then(|()| launch_for_game(ep, client_id, store, accounts).map_err(|e| e.to_string()));
 -    accounts.selected = chosen;
-+        .play_as(store, who.clone())
++        .play_as_player(store, who.clone())
 +        .and_then(|()| launch(ep, client_id, store, accounts).map_err(|e| e.to_string()));
 +    (
 +        accounts.selected,
@@ -413,7 +415,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
      pass
  }
  
-@@ -3271,7 +3403,7 @@ fn split_sessions(
+@@ -3277,7 +3418,7 @@ fn split_sessions(
      playing: Option<&str>,
  ) -> Vec<(&'static str, String)> {
      if splitscreen_on(game_home) {
@@ -423,7 +425,7 @@ index 44c4f4e5ecafeb3186a77d8265a8799f12185606..71878b1f9f4041c1f596fcb642b25d02
          let env = account_sessions(
              &Endpoints::live(),
 diff --git a/launcher/src/account/tests.rs b/launcher/src/account/tests.rs
-index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644a0312dbd 100644
+index a478fde09964c6522a2d84f47ec6489e3b1a935e..d478f8d67aa432da7a0505fa2bc42c24bb343496 100644
 --- a/launcher/src/account/tests.rs
 +++ b/launcher/src/account/tests.rs
 @@ -815,8 +815,8 @@ fn any_owner_opens_the_gate_and_the_one_who_plays_brings_the_session() {
@@ -455,7 +457,7 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
      assert!(
          refused.to_string().starts_with("This account doesn't own"),
          "{refused}"
-@@ -3280,7 +3280,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
+@@ -3297,7 +3297,7 @@ fn targeted_sign_in_rejects_another_identity_without_writing_or_selecting_it() {
  }
  
  #[test]
@@ -464,7 +466,7 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
      let store = MemoryStore::default();
      let mut accounts = signed_in(&store, &secrets("old", true));
      let mut other = notch();
-@@ -3300,6 +3300,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
+@@ -3317,6 +3317,20 @@ fn targeted_sign_in_preserves_the_selected_account() {
      .unwrap();
      assert_eq!(accounts.selected.as_deref(), Some(other.uuid.as_str()));
      assert_eq!(kept(&store).minecraft_token, "renewed");
@@ -485,7 +487,7 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
  }
  
  #[test]
-@@ -3419,26 +3433,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
+@@ -3436,26 +3450,32 @@ fn a_launch_as_another_account_leaves_the_selected_one() {
      let mut accounts = signed_in(&store, &secrets("mc-token", true));
      let alex = "0f22b7ed5e3d4a2c9bfe2f6f8f1f6a01";
      accounts.accounts.push(plain_account(alex, "Alex"));
@@ -529,7 +531,7 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
  }
  
  #[test]
-@@ -4338,7 +4358,7 @@ mod mac_file {
+@@ -4355,7 +4375,7 @@ mod mac_file {
          assert!(!accounts.has_owner(&store));
          let ep = offline();
          assert_eq!(
@@ -538,14 +540,8 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
                  .unwrap_err()
                  .to_string(),
              status.message
-@@ -4347,10 +4367,19 @@ mod mac_file {
-         accounts
-             .add(&store, other, &secrets("other", true))
-             .unwrap();
--        accounts.play_as(UUID).unwrap();
-+        accounts
-+            .play_as(&store, Player::Microsoft(UUID.into()))
-+            .unwrap();
+@@ -4367,7 +4387,14 @@ mod mac_file {
+         accounts.play_as(UUID).unwrap();
          assert!(accounts.has_owner(&store));
          assert_eq!(
 -            launch_as(&ep, None, &store, &mut accounts, UUID).unwrap_err(),
@@ -560,7 +556,7 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
              status.message
          );
          assert_eq!(
-@@ -4370,7 +4399,7 @@ mod mac_file {
+@@ -4387,7 +4414,7 @@ mod mac_file {
          let next = FileStore::new(path.clone());
          assert_eq!(accounts.accounts.len(), 2);
          assert_eq!(session::status(&next, UUID).state, State::Ready);
@@ -570,7 +566,7 @@ index 34e100cd9fe071bbf8cedd538e60e294276d612d..e152e8cfa191886cd49c98a4afaf6644
              .session
              .unwrap();
 diff --git a/launcher/src/backend.rs b/launcher/src/backend.rs
-index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594f578a609 100644
+index 1715e21952739f03035368995b76616fcaf9d96c..a9e46c134826534ce550571dc4ac16939de38582 100644
 --- a/launcher/src/backend.rs
 +++ b/launcher/src/backend.rs
 @@ -2650,6 +2650,7 @@ fn download_for_owner(
@@ -613,7 +609,7 @@ index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594
          fs::write(&marker, "").map_err(|e| format!("{}: {e}", marker.display()))?;
      }
      // The Java the game needs, which also runs a loader's installer.
-@@ -6560,8 +6575,8 @@ mod tests {
+@@ -6557,8 +6572,8 @@ mod tests {
          assert!(asked.lock().unwrap().is_empty());
          let _ = fs::remove_dir_all(&dir);
  
@@ -624,7 +620,7 @@ index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594
          let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
          let mut files = vec![src.clone()];
          let mut sources = Vec::new();
-@@ -6578,7 +6593,7 @@ mod tests {
+@@ -6575,7 +6590,7 @@ mod tests {
                  sources.push((name, in_tests, text));
              }
          }
@@ -633,7 +629,7 @@ index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594
              .iter()
              .filter(|(_, tests, _)| !tests)
              .flat_map(|(name, _, text)| {
-@@ -6586,7 +6601,19 @@ mod tests {
+@@ -6583,7 +6598,19 @@ mod tests {
                      .map(move |_| name.as_str())
              })
              .collect();
@@ -653,7 +649,7 @@ index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594
          let backend = &sources.iter().find(|(n, ..)| n == "backend.rs").unwrap().2;
          let body = |f: &str| {
              let start = backend.find(&format!("\nfn {f}(")).unwrap();
-@@ -6628,7 +6655,9 @@ pub fn {f}("
+@@ -6625,7 +6652,9 @@ pub fn {f}("
          ] {
              for (name, tests, text) in &sources {
                  assert!(
@@ -665,7 +661,7 @@ index 948e8ea468514051a2a0197062912953380093ef..482093dcfc969ea1984833bf8a0d1594
                  );
              }
 diff --git a/launcher/src/cli.rs b/launcher/src/cli.rs
-index 49c9685eeb184d6063903bc1e0575d6b64af12b5..a2a283cebbca78c42c7555a8cc4ba7da3c04aa40 100644
+index 2bb5affc3ec022b10e87df0f0936b1fda093fa99..205ef3a9321b8623b8b8c820d4a9f0d0380aae16 100644
 --- a/launcher/src/cli.rs
 +++ b/launcher/src/cli.rs
 @@ -142,8 +142,33 @@ enum AccountCmd {
@@ -727,7 +723,7 @@ index 49c9685eeb184d6063903bc1e0575d6b64af12b5..a2a283cebbca78c42c7555a8cc4ba7da
                  None => None,
              };
 +            if let Some(who) = &who {
-+                accounts.play_as(account::store(), who.clone())?;
++                accounts.play_as_player(account::store(), who.clone())?;
 +            }
              if version.is_none() {
                  held_update::start_line(&instance)
@@ -816,7 +812,7 @@ index 49c9685eeb184d6063903bc1e0575d6b64af12b5..a2a283cebbca78c42c7555a8cc4ba7da
 +                ),
 +                (None, None) => return Err(find(&accounts, &who).unwrap_err()),
 +            };
-+            accounts.play_as(account::store(), player)?;
++            accounts.play_as_player(account::store(), player)?;
 +            accounts.save()?;
 +            println!("The game plays as {name}.");
 +        }
@@ -825,7 +821,7 @@ index 49c9685eeb184d6063903bc1e0575d6b64af12b5..a2a283cebbca78c42c7555a8cc4ba7da
 +                Some(n) => account::Player::Offline(n),
 +                None => account::Player::GameName,
 +            };
-+            accounts.play_as(account::store(), player)?;
++            accounts.play_as_player(account::store(), player)?;
 +            accounts.save()?;
 +            match accounts.name_arg() {
 +                Some(n) => println!("The game plays offline as {n}."),
@@ -904,7 +900,7 @@ index 49c9685eeb184d6063903bc1e0575d6b64af12b5..a2a283cebbca78c42c7555a8cc4ba7da
                      Ok(Some(account::GameSession::default())),
                      &mut found,
 diff --git a/launcher/src/frame.rs b/launcher/src/frame.rs
-index 38f35b4325f5ca6b0067af568449edc0ee57cfa8..79ab08118dd9fd79243daa206fce4e1881b0e724 100644
+index 38f35b4325f5ca6b0067af568449edc0ee57cfa8..1ee92d1a3b101cc251267888e1f4ece6f3b895aa 100644
 --- a/launcher/src/frame.rs
 +++ b/launcher/src/frame.rs
 @@ -6,6 +6,7 @@ use super::*;
@@ -1009,12 +1005,12 @@ index 38f35b4325f5ca6b0067af568449edc0ee57cfa8..79ab08118dd9fd79243daa206fce4e18
                          })
                          .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
 -                            this.play_as(&who);
-+                            this.play_as(who.clone());
++                            this.play_as_player(who.clone());
                              cx.notify();
                          })),
                      id,
 diff --git a/launcher/src/glass_account.rs b/launcher/src/glass_account.rs
-index becd27c84785b0bfa96321f5c723661f5224ee74..f0a35044371fd6e3ac300db4e06551b5ec331a6c 100644
+index becd27c84785b0bfa96321f5c723661f5224ee74..f6751d31e1ec31ae98dd2a7b4f09e5b9367876c2 100644
 --- a/launcher/src/glass_account.rs
 +++ b/launcher/src/glass_account.rs
 @@ -1,21 +1,22 @@
@@ -1093,7 +1089,7 @@ index becd27c84785b0bfa96321f5c723661f5224ee74..f0a35044371fd6e3ac300db4e06551b5
 +                )
 +                .when(!plays, |d| {
 +                    d.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-+                        this.play_as(Player::Offline(who.clone()));
++                        this.play_as_player(Player::Offline(who.clone()));
 +                        cx.notify();
 +                    }))
 +                })
@@ -1125,7 +1121,7 @@ index becd27c84785b0bfa96321f5c723661f5224ee74..f0a35044371fd6e3ac300db4e06551b5
 +                self.name_chip("game-name-chip", made_up, plays)
 +                    .when(!plays, |d| {
 +                        d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-+                            this.play_as(Player::GameName);
++                            this.play_as_player(Player::GameName);
 +                            cx.notify();
 +                        }))
 +                    })
@@ -1309,7 +1305,7 @@ index 554a1f6c5699e88e74756ec9d7e7b7a9ab5ab9ae..39ebabf9d82bdc70eb433ea9e16bec68
              let url = account.skin.as_ref().map(|s| s.0.clone());
              if self
 diff --git a/launcher/src/switch_page.rs b/launcher/src/switch_page.rs
-index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a7c2f4e30 100644
+index 5a56f931ba43b9fd5adf4d584eab58353cc58153..d0b57ba847fddc2bd75b0a269e1fbf3f7a0cd7e5 100644
 --- a/launcher/src/switch_page.rs
 +++ b/launcher/src/switch_page.rs
 @@ -1,6 +1,8 @@
@@ -1323,7 +1319,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
  
  /// One row in the top-bar account chip menu.
  #[derive(Clone, Debug, PartialEq, Eq)]
-@@ -47,15 +49,26 @@ fn account_menu_subtitle_color(needs_sign_in: bool, t: &Theme) -> Hsla {
+@@ -47,15 +49,30 @@ fn account_menu_subtitle_color(needs_sign_in: bool, t: &Theme) -> Hsla {
  impl Launcher {
      /// The chip's two lines: the name that plays, and how.
      pub(super) fn who_plays(&self) -> (String, &'static str) {
@@ -1345,8 +1341,11 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
          }
      }
  
--    pub(super) fn play_as(&mut self, uuid: &str) {
-+    pub(super) fn play_as(&mut self, who: Player) {
+     pub(super) fn play_as(&mut self, uuid: &str) {
++        self.play_as_player(Player::Microsoft(uuid.to_string()));
++    }
++
++    pub(super) fn play_as_player(&mut self, who: Player) {
          let mut accounts = Accounts::load();
 -        let done = accounts.play_as(uuid).and_then(|()| accounts.save());
 +        let done = accounts
@@ -1355,7 +1354,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
          match done {
              Ok(()) => self.accounts = accounts,
              Err(e) => self.sign_in_state = Some(SignInState::Done(Err(e))),
-@@ -63,9 +76,25 @@ impl Launcher {
+@@ -63,9 +80,25 @@ impl Launcher {
          self.account_menu = false;
      }
  
@@ -1384,7 +1383,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
      }
  
      /// The menu under the account chip, while open.
-@@ -74,7 +103,7 @@ impl Launcher {
+@@ -74,7 +107,7 @@ impl Launcher {
              return None;
          }
          let t = self.theme;
@@ -1393,7 +1392,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
          let mut menu = div()
              .id("account-menu")
              .absolute()
-@@ -91,10 +120,9 @@ impl Launcher {
+@@ -91,10 +124,9 @@ impl Launcher {
                  this.menu_closed_at = Some(event.position);
                  cx.notify();
              }));
@@ -1407,7 +1406,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
              menu = menu.child(
                  div()
                      .id(SharedString::from(format!("account-pick-{i}")))
-@@ -107,10 +135,17 @@ impl Launcher {
+@@ -107,10 +139,17 @@ impl Launcher {
                      .rounded(px(theme::RADIUS))
                      .cursor_pointer()
                      .hover(move |s| s.bg(t.plate_soft))
@@ -1429,7 +1428,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
                      .child(
                          div()
                              .flex()
-@@ -121,18 +156,18 @@ impl Launcher {
+@@ -121,18 +160,18 @@ impl Launcher {
                                  text(theme::LABEL)
                                      .truncate()
                                      .text_color(t.ink)
@@ -1447,11 +1446,11 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
                      .when(chosen, |d| d.child(div().size(px(6.)).bg(t.accent)))
                      .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
 -                        this.play_as(&who);
-+                        this.play_as(who.clone());
++                        this.play_as_player(who.clone());
                          cx.notify();
                      })),
              );
-@@ -158,6 +193,152 @@ impl Launcher {
+@@ -158,6 +197,152 @@ impl Launcher {
          );
          Some(gpui::deferred(menu).with_priority(1))
      }
@@ -1461,7 +1460,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
 +        if name.is_empty() {
 +            return;
 +        }
-+        self.play_as(Player::Offline(name));
++        self.play_as_player(Player::Offline(name));
 +        if !matches!(self.sign_in_state, Some(SignInState::Done(Err(_)))) {
 +            self.servers.text(Field::OfflineName).set(String::new());
 +        }
@@ -1498,7 +1497,7 @@ index 5a56f931ba43b9fd5adf4d584eab58353cc58153..e4cfd318d8f94b0e3cd66102fb3ed77a
 +                actions = actions.child(
 +                    button(format!("offline-play-{i}"), "Play as", Kind::Secondary, &t).on_click(
 +                        cx.listener(move |this, _: &ClickEvent, _, cx| {
-+                            this.play_as(who.clone());
++                            this.play_as_player(who.clone());
 +                            cx.notify();
 +                        }),
 +                    ),
